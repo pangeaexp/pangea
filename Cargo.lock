@@ -3840,6 +3840,7 @@ dependencies = [
  "fnv",
  "getrandom 0.3.1",
  "image",
+ "js-sys",
  "log",
  "noise",
  "num-derive",

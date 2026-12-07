@@ -193,6 +193,8 @@ pub fn window_open() {}
 
 pub fn window_close() {}
 
+pub fn kunobi_control() {}
+
 pub fn window_resize(
     mut er: bevy::prelude::EventReader<bevy::window::WindowResized>,
     mut conf: Option<bevy::prelude::ResMut<Conf>>,

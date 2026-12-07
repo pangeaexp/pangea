@@ -1,0 +1,18 @@
+---
+title: "Pangea"
+kunobi:
+  stores: [pangea-partida, pangea-metricas]
+---
+
+import { Pangea } from './Pangea.jsx'
+import glue from './assets/pangea.js?raw'
+import wasm from './assets/pangea_bg.wasm.gz'
+import recursos from './assets/assets.tar.gz'
+
+# Pangea
+
+Un viaje de 750 millones de años, del Paleozoico a Pangea 2. Pulsa **Jugar** para empezar.
+
+<Pangea glue={glue} wasm={wasm} recursos={recursos} />
+
+Pangea es software libre (GPL-3.0), basado en [Gaia Maker](https://github.com/garkimasera/gaia-maker) de T. Okubo. Código: [pangeaexp/pangea](https://github.com/pangeaexp/pangea). Recursos gráficos y sonoros: CC BY 4.0, T. Okubo. Fuentes M+: licencia SIL OFL.

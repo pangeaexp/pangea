@@ -9,19 +9,161 @@ pub fn addon_directory() -> Vec<std::path::PathBuf> {
     Vec::new()
 }
 
+/// Bridge with the Kunobi page. The page defines `globalThis.pangeaKunobi`; without it
+/// (a plain web page), the game falls back to `localStorage` and the browser window.
+///
+/// JS contract, all functions synchronous:
+/// - `leer(clave) -> string | null`, `escribir(clave, valor)`, `borrar(clave)`,
+///   `claves() -> string[]`: key-value storage (Kunobi keeps it in a LiveStore).
+/// - `urlRecursos() -> string | null`: URL of `assets.tar.gz` inside the Space.
+/// - `estado() -> 0 | 1 | 2`: 0 running, 1 paused (page hidden), 2 stop the game.
+/// - `salir()`: the player chose Exit.
+mod kunobi {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = leer, catch)]
+        fn js_leer(clave: &str) -> Result<Option<String>, JsValue>;
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = escribir, catch)]
+        fn js_escribir(clave: &str, valor: &str) -> Result<(), JsValue>;
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = borrar, catch)]
+        fn js_borrar(clave: &str) -> Result<(), JsValue>;
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = claves, catch)]
+        fn js_claves() -> Result<js_sys::Array, JsValue>;
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = urlRecursos, catch)]
+        fn js_url_recursos() -> Result<Option<String>, JsValue>;
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = estado, catch)]
+        fn js_estado() -> Result<u32, JsValue>;
+        #[wasm_bindgen(js_namespace = pangeaKunobi, js_name = salir, catch)]
+        fn js_salir() -> Result<(), JsValue>;
+    }
+
+    pub fn available() -> bool {
+        js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("pangeaKunobi"))
+            .map(|v| v.is_object())
+            .unwrap_or(false)
+    }
+
+    fn err(context: &str) -> impl FnOnce(JsValue) -> anyhow::Error + '_ {
+        move |e| anyhow::anyhow!("pangeaKunobi.{} failed: {:?}", context, e)
+    }
+
+    pub fn get(key: &str) -> anyhow::Result<Option<String>> {
+        js_leer(key).map_err(err("leer"))
+    }
+
+    pub fn set(key: &str, value: &str) -> anyhow::Result<()> {
+        js_escribir(key, value).map_err(err("escribir"))
+    }
+
+    pub fn remove(key: &str) -> anyhow::Result<()> {
+        js_borrar(key).map_err(err("borrar"))
+    }
+
+    pub fn keys() -> anyhow::Result<Vec<String>> {
+        let array = js_claves().map_err(err("claves"))?;
+        Ok(array.iter().filter_map(|v| v.as_string()).collect())
+    }
+
+    pub fn asset_url() -> Option<String> {
+        if !available() {
+            return None;
+        }
+        js_url_recursos().ok().flatten()
+    }
+
+    pub fn state() -> Option<u32> {
+        if !available() {
+            return None;
+        }
+        js_estado().ok()
+    }
+
+    pub fn exit() {
+        if let Err(e) = js_salir() {
+            log::warn!("pangeaKunobi.salir failed: {:?}", e);
+        }
+    }
+}
+
+/// Key-value storage: the Kunobi bridge when present, otherwise `localStorage`.
+enum Storage {
+    Kunobi,
+    Local(web_sys::Storage),
+}
+
+impl Storage {
+    fn get() -> Result<Self> {
+        if kunobi::available() {
+            Ok(Storage::Kunobi)
+        } else {
+            Ok(Storage::Local(get_web_storage()?))
+        }
+    }
+
+    fn get_item(&self, key: &str) -> Result<Option<String>> {
+        match self {
+            Storage::Kunobi => kunobi::get(key),
+            Storage::Local(s) => s.get_item(key).map_err(|e| anyhow!("getItem failed: {:?}", e)),
+        }
+    }
+
+    fn set_item(&self, key: &str, value: &str) -> Result<()> {
+        match self {
+            Storage::Kunobi => kunobi::set(key, value),
+            Storage::Local(s) => s
+                .set_item(key, value)
+                .map_err(|e| anyhow!("setItem failed: {:?}", e)),
+        }
+    }
+
+    fn remove_item(&self, key: &str) -> Result<()> {
+        match self {
+            Storage::Kunobi => kunobi::remove(key),
+            Storage::Local(s) => s
+                .remove_item(key)
+                .map_err(|e| anyhow!("removeItem failed: {:?}", e)),
+        }
+    }
+
+    fn keys(&self) -> Result<Vec<String>> {
+        match self {
+            Storage::Kunobi => kunobi::keys(),
+            Storage::Local(s) => {
+                let len = s.length().map_err(|e| anyhow!("length failed: {:?}", e))?;
+                let mut keys = Vec::new();
+                for i in 0..len {
+                    if let Some(key) = s.key(i).map_err(|e| anyhow!("key failed: {:?}", e))? {
+                        keys.push(key);
+                    }
+                }
+                Ok(keys)
+            }
+        }
+    }
+}
+
+/// URL of the asset archive given by the Kunobi page. `bevy_asset_tar` picks the archive
+/// format from the end of the path, so a URL without a known extension gets a fragment
+/// (ignored by `fetch`) naming it.
+#[cfg(feature = "asset_tar")]
+pub fn asset_archive_path() -> std::path::PathBuf {
+    match kunobi::asset_url() {
+        Some(url) if url.ends_with(".tar") || url.ends_with(".tar.gz") => url.into(),
+        Some(url) => format!("{}#assets.tar.gz", url).into(),
+        None => "assets.tar".into(),
+    }
+}
+
 pub fn read_data_file(file_name: &str) -> Result<String> {
-    let s = get_web_storage()?
-        .get_item(file_name)
-        .map_err(|e| anyhow!("getItem failed: {:?}", e))?
-        .ok_or_else(|| anyhow!("getItem failed"))?;
-    Ok(s)
+    Storage::get()?
+        .get_item(file_name)?
+        .ok_or_else(|| anyhow!("getItem failed"))
 }
 
 pub fn write_data_file(file_name: &str, content: &str) -> Result<()> {
-    get_web_storage()?
-        .set_item(file_name, &content)
-        .map_err(|e| anyhow!("setItem failed: {:?}", e))?;
-    Ok(())
+    Storage::get()?.set_item(file_name, content)
 }
 
 pub fn write_savefile(dir_name: &str, file_name: &str, data: &[u8]) -> Result<()> {
@@ -34,21 +176,16 @@ pub fn write_savefile(dir_name: &str, file_name: &str, data: &[u8]) -> Result<()
 
     let s = encoder.finish()?.into_inner();
 
-    log::info!("save {} bytes to local storage", s.len());
+    log::info!("save {} bytes to web storage", s.len());
 
-    get_web_storage()?
-        .set_item(&format!("saves/{}/{}", dir_name, file_name), &s)
-        .map_err(|e| anyhow!("setItem failed: {:?}", e))?;
-
-    Ok(())
+    Storage::get()?.set_item(&format!("saves/{}/{}", dir_name, file_name), &s)
 }
 
 pub fn read_savefile(dir_name: &str, file_name: &str) -> Result<impl std::io::Read> {
     use std::io::{Cursor, Read};
 
-    let s = get_web_storage()?
-        .get_item(&format!("saves/{}/{}", dir_name, file_name))
-        .map_err(|e| anyhow!("getItem failed: {:?}", e))?
+    let s = Storage::get()?
+        .get_item(&format!("saves/{}/{}", dir_name, file_name))?
         .ok_or_else(|| anyhow!("getItem failed"))?;
     let mut s = Cursor::new(s);
     let base64_decoder =
@@ -61,56 +198,28 @@ pub fn read_savefile(dir_name: &str, file_name: &str) -> Result<impl std::io::Re
 }
 
 pub fn delete_savefile(dir_name: &str, file_name: &str) -> Result<()> {
-    let web_storage = get_web_storage()?;
-    web_storage
-        .remove_item(&format!("saves/{}/{}", dir_name, file_name))
-        .map_err(|e| anyhow!("removeItem failed: {:?}", e))
+    Storage::get()?.remove_item(&format!("saves/{}/{}", dir_name, file_name))
 }
 
 pub fn delete_save_sub_dir(dir_name: &str) -> Result<()> {
-    let web_storage = get_web_storage()?;
-    let len = web_storage
-        .length()
-        .map_err(|e| anyhow!("length failed: {:?}", e))?;
+    let storage = Storage::get()?;
     let dir_path = format!("saves/{}/", dir_name);
-
-    let mut keys = Vec::new();
-    for i in 0..len {
-        let key = web_storage
-            .key(i)
-            .map_err(|e| anyhow!("key failed: {:?}", e))?
-            .unwrap();
-        keys.push(key);
-    }
-
-    for key in keys {
+    for key in storage.keys()? {
         if key.starts_with(&dir_path) {
-            web_storage
-                .remove_item(&key)
-                .map_err(|e| anyhow!("removeItem failed: {:?}", e))?;
+            storage.remove_item(&key)?;
         }
     }
-
     Ok(())
 }
 
 pub fn save_sub_dirs() -> Result<Vec<(SavedTime, String)>> {
-    let web_storage = get_web_storage()?;
-    let len = web_storage
-        .length()
-        .map_err(|e| anyhow!("length failed: {:?}", e))?;
     let mut sub_dirs = std::collections::BTreeSet::new();
 
-    for i in 0..len {
-        let key = web_storage
-            .key(i)
-            .map_err(|e| anyhow!("key failed: {:?}", e))?
-            .unwrap();
-        if let Some(s) = key.strip_prefix("saves/") {
-            log::info!("{}", s);
-            if let Some((sub_dir_name, _)) = s.split_once('/') {
-                sub_dirs.insert(sub_dir_name.to_string());
-            }
+    for key in Storage::get()?.keys()? {
+        if let Some(s) = key.strip_prefix("saves/")
+            && let Some((sub_dir_name, _)) = s.split_once('/')
+        {
+            sub_dirs.insert(sub_dir_name.to_string());
         }
     }
 
@@ -122,24 +231,12 @@ pub fn save_sub_dirs() -> Result<Vec<(SavedTime, String)>> {
 }
 
 pub fn save_sub_dir_files(dir_name: &str) -> Result<Vec<String>> {
-    let web_storage = get_web_storage()?;
-    let len = web_storage
-        .length()
-        .map_err(|e| anyhow!("length failed: {:?}", e))?;
     let dir_path = format!("saves/{}/", dir_name);
-    let mut files = Vec::new();
-
-    for i in 0..len {
-        let key = web_storage
-            .key(i)
-            .map_err(|e| anyhow!("key failed: {:?}", e))?
-            .unwrap();
-        if let Some(file_name) = key.strip_prefix(&dir_path) {
-            files.push(file_name.to_owned());
-        }
-    }
-
-    Ok(files)
+    Ok(Storage::get()?
+        .keys()?
+        .into_iter()
+        .filter_map(|key| key.strip_prefix(&dir_path).map(|f| f.to_owned()))
+        .collect())
 }
 
 fn get_web_storage() -> Result<web_sys::Storage> {
@@ -165,6 +262,10 @@ pub fn window_open() {
 }
 
 pub fn window_close() {
+    if kunobi::available() {
+        kunobi::exit();
+        return;
+    }
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };
@@ -190,39 +291,38 @@ fn set_element_display(id: &str, value: &str) {
     }
 }
 
-pub fn window_resize(
-    mut window: bevy::prelude::Query<
-        &mut bevy::window::Window,
-        bevy::prelude::With<bevy::window::PrimaryWindow>,
-    >,
+/// The canvas follows the size of its parent element (`fit_canvas_to_parent`), so the page
+/// decides the size: the whole window in a plain page, the game panel in Kunobi.
+pub fn window_resize() {}
+
+/// Pauses or stops the game when the Kunobi page asks for it.
+pub fn kunobi_control(
+    mut winit_settings: bevy::prelude::ResMut<bevy::winit::WinitSettings>,
+    mut ew_exit: bevy::prelude::EventWriter<bevy::app::AppExit>,
+    mut paused: bevy::prelude::Local<bool>,
 ) {
-    let Ok(mut window) = window.get_single_mut() else {
-        return;
-    };
+    use bevy::winit::{UpdateMode, WinitSettings};
 
-    let Some(w) = web_sys::window() else {
+    let Some(state) = kunobi::state() else {
         return;
     };
-
-    let Some(width) = w
-        .inner_width()
-        .ok()
-        .and_then(|width| width.as_f64())
-        .map(|width| width as u32)
-    else {
-        return;
-    };
-    let Some(height) = w
-        .inner_height()
-        .ok()
-        .and_then(|height| height.as_f64())
-        .map(|height| height as u32)
-    else {
-        return;
-    };
-
-    if window.width() as u32 != width || window.height() as u32 != height {
-        window.resolution.set(width as f32, height as f32);
+    match state {
+        2 => {
+            ew_exit.send(bevy::app::AppExit::Success);
+        }
+        1 if !*paused => {
+            let mode = UpdateMode::reactive_low_power(std::time::Duration::from_secs(1));
+            *winit_settings = WinitSettings {
+                focused_mode: mode,
+                unfocused_mode: mode,
+            };
+            *paused = true;
+        }
+        0 if *paused => {
+            *winit_settings = WinitSettings::game();
+            *paused = false;
+        }
+        _ => (),
     }
 }
 
