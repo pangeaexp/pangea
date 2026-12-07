@@ -60,7 +60,7 @@ function useGuardado() {
   const enAlmacen = abierto && estado.canEdit !== false
   // datos: la copia en memoria que lee el juego. modificadas: claves que el juego cambió desde la
   // última escritura en el almacén. ultimoTexto: el texto del almacén ya incorporado.
-  const m = useRef({ datos: new Map(), modificadas: new Set(), ultimoTexto: null, lecturas: 0, sucio: false, temporizador: null, ultima: 0 })
+  const m = useRef({ datos: new Map(), modificadas: new Set(), ultimoTexto: null, lecturas: 0, leyendo: 0, sucio: false, temporizador: null, ultima: 0 })
   const escribir = useRef(setText)
   escribir.current = setText
   // El vaciado al desmontar usa el estado actual del almacén, no el del primer render.
@@ -80,7 +80,8 @@ function useGuardado() {
     if (text === st.ultimoTexto) return
     const lectura = ++st.lecturas
     let espera = null
-    descomprimir(text).then(t => {
+    st.leyendo++
+    descomprimir(text).finally(() => { st.leyendo-- }).then(t => {
       if (lectura !== st.lecturas) return
       let leidos = {}
       try { leidos = t ? JSON.parse(t) : {} } catch (e) { console.error('Pangea: copia ilegible', e) }
@@ -91,6 +92,8 @@ function useGuardado() {
       }
       st.datos = nuevos
       st.ultimoTexto = text
+      // Si quedan cambios propios encima de lo leído, el almacén necesita una escritura más.
+      if (st.modificadas.size) programar()
       // Un almacén vacío puede ser solo que aún no ha llegado el texto: se espera un momento.
       if (t) setLeido(true)
       else espera = setTimeout(() => setLeido(true), 1500)
@@ -102,12 +105,17 @@ function useGuardado() {
     const st = m.current
     st.temporizador = null
     if (!st.sucio || !enAlmacenRef.current) return
+    // Con una lectura en curso se espera a que termine, para escribir ya la copia combinada.
+    if (st.leyendo) { st.temporizador = setTimeout(() => { volcar().catch(() => {}) }, 200); return }
     st.sucio = false
-    st.modificadas.clear()
     st.ultima = performance.now()
+    // Las claves enviadas siguen protegidas hasta que la escritura sale; después solo se
+    // desmarcan las que no han vuelto a cambiar entretanto.
+    const enviadas = new Map([...st.modificadas].map(k => [k, st.datos.get(k)]))
     const comprimido = await comprimir(JSON.stringify(Object.fromEntries(st.datos)))
     st.ultimoTexto = comprimido
     escribir.current(comprimido)
+    for (const [k, v] of enviadas) if (st.datos.get(k) === v) st.modificadas.delete(k)
   }
   const programar = () => {
     const st = m.current
