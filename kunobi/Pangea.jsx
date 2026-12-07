@@ -29,6 +29,15 @@ const PARTIDAS_EN_ALMACEN = 1
 // Una partida guardada es saves/<carpeta>/<archivo>; saves/achivements (los logros) no lo es.
 const esPartida = k => /^saves\/[^/]+\/./.test(k)
 
+// Diario del guardado (se envía con las métricas) para ver qué llega de verdad al almacén.
+const diario = (globalThis.__pangeaDiario ??= [])
+function anotar(ev, texto, extra) {
+  let partidas = []
+  try { partidas = Object.keys(JSON.parse(texto || '{}')).filter(k => /^saves\/[^/]+\/./.test(k)).map(k => k.slice(6)) } catch {}
+  diario.push({ t: new Date().toISOString().slice(11, 19), ev, n: (texto || '').length, partidas, ...extra })
+  if (diario.length > 40) diario.splice(0, diario.length - 40)
+}
+
 async function descomprimir(s) {
   if (typeof s !== 'string' || !s) return ''
   if (!s.startsWith(PREFIJO)) return s
@@ -81,6 +90,7 @@ function useGuardado() {
     if (!abierto) return
     const st = m.current
     if (text === st.ultimoTexto) return
+    anotar('llega', text)
     const lectura = ++st.lecturas
     let espera = null
     st.leyendo++
@@ -118,7 +128,7 @@ function useGuardado() {
     st.ultima = performance.now()
     const texto = JSON.stringify(Object.fromEntries(copiaParaAlmacen(st)))
     st.ultimoTexto = texto
-    try { escribir.current(texto) } catch (e) { st.sucio = true; console.error('Pangea: no se pudo guardar', e); return }
+    try { escribir.current(texto); anotar(forzar ? 'escribe-al-cerrar' : 'escribe', texto) } catch (e) { st.sucio = true; anotar('error', texto, { error: String(e?.message ?? e) }); console.error('Pangea: no se pudo guardar', e); return }
     // Con una lectura en curso (escritura forzada) los cambios propios siguen protegidos: al
     // terminar la lectura se combinan encima y se programa otra escritura.
     if (!st.leyendo) st.modificadas.clear()
@@ -199,8 +209,8 @@ function useMedidor(activo, escribirMetricas) {
     }
     id = requestAnimationFrame(paso)
     const intervalo = setInterval(() => {
-      try { escribirMetricas(JSON.stringify({ fecha: new Date().toISOString(), fps: muestras, agente: navigator.userAgent })) } catch {}
-    }, 10000)
+      try { escribirMetricas(JSON.stringify({ fecha: new Date().toISOString(), fps: muestras, agente: navigator.userAgent, version: VERSION_MOTOR, guardado: diario })) } catch {}
+    }, 5000)
     return () => { vivo = false; cancelAnimationFrame(id); clearInterval(intervalo) }
   }, [activo])
   return fps
@@ -215,7 +225,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = '2026-12-07.6'
+const VERSION_MOTOR = '2026-12-07.7'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`
