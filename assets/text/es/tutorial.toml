@@ -1,0 +1,57 @@
+[tutorial]
+start-0 = "Tras un largo viaje, has llegado a un planeta apto para la terraformación. Conviértete en su supervisor y transfórmalo en un entorno apto para la vida."
+start-1-1 = "Para mover la vista por el planeta, usa las teclas WASD o las flechas."
+start-1-2 = "Con el botón central del ratón llevas la vista a la casilla bajo el cursor, y con la rueda acercas o alejas."
+start-1-3 = "En el mapa de abajo a la derecha ves el estado de todo el planeta. Si el mapa está cerrado, pulsa este icono abajo a la derecha."
+
+power-0-1 = "Para hacer funcionar las instalaciones de terraformación hace falta potencia suficiente. El consumo y la producción se muestran arriba así."
+power-0-2 = "Construir instalaciones necesita materiales. Los materiales almacenados y su producción se muestran arriba así."
+power-1-1 = "Para producir más potencia y materiales, pulsa este icono arriba a la izquierda para abrir la ventana de edificios y construye reactores de fusión y estaciones mineras de asteroides."
+power-1-2 = "Pulsa el botón «+1» para construir el edificio indicado."
+power-checklist1 = "Tener 5 o más reactores de fusión."
+power-checklist2 = "Tener 5 o más estaciones mineras de asteroides."
+
+fertilize-0-1 = "Con potencia suficiente puedes empezar a reverdecer el planeta.\nLas plantas necesitan tierra, temperaturas moderadas y lluvia. El indicador de arriba a la derecha muestra la temperatura y la lluvia de la casilla bajo el cursor; úsalo para buscar una casilla buena para las plantas. La temperatura y la lluvia se representan con estos iconos."
+fertilize-0-2 = "La temperatura debe estar entre 10 y 30 °C, y la lluvia debe ser de al menos 500 mm."
+fertilize-1-1 = "Cuando encuentres una buena casilla, pulsa este icono de la barra de herramientas para abrir el menú y elige la planta de fertilización del suelo. Después pulsa la casilla para construirla."
+fertilize-1-2 = "Construye varias plantas de fertilización separadas entre sí. Cuando termines, pulsa este icono de la barra de herramientas para que avance el tiempo."
+fertilize-1-3 = "Con el tiempo se extenderán praderas como en este ejemplo. Si no aparecen por mucho que esperes, revisa otra vez la temperatura y la lluvia."
+fertilize-checklist1 = "Construir 3 o más plantas de fertilización en la superficie."
+fertilize-checklist2 = "Extender las praderas por 10 o más casillas."
+
+build-oxygen-0-1 = "¡Enhorabuena! La vida ha empezado a extenderse por el planeta. Ahora revisa la atmósfera. Pulsa este icono abajo a la izquierda para abrir la ventana de estadísticas y elige la pestaña «Atmósfera»."
+build-oxygen-0-2 = "Los ecosistemas avanzados, como bosques y animales, necesitan cierta cantidad de oxígeno en la atmósfera. Si falta oxígeno, construye generadores de oxígeno."
+build-oxygen-1-1 = "Los generadores de oxígeno necesitan mucha potencia. Pulsa este icono arriba a la izquierda para abrir la ventana de edificios y construye unidades de enjambre de Dyson para obtenerla."
+build-oxygen-1-2 = "Si te faltan materiales, añade estaciones mineras de asteroides y deja avanzar el tiempo.\nCuando tengas potencia, pulsa este icono de la barra de herramientas para abrir el menú y elige el generador de oxígeno. Después pulsa una casilla vacía para construirlo."
+build-oxygen-checklist1 = "Tener 5 o más unidades de enjambre de Dyson."
+build-oxygen-checklist2 = "Construir 8 o más generadores de oxígeno en la superficie."
+
+wait-oxygen-0-1 = "Con los generadores en marcha, el oxígeno aumentará y habrá que esperar a que se formen bosques. Al crecer las plantas en las casillas fértiles aumenta la biomasa, que acaba convirtiéndose en bosque.\nEste proceso lleva tiempo, así que pulsa este icono de la barra de herramientas para avanzar rápido."
+wait-oxygen-0-2 = "Para acelerarlo, añade unidades de enjambre de Dyson y generadores de oxígeno en cuanto tengas materiales."
+wait-oxygen-checklist1 = "Alcanzar una presión parcial de oxígeno de 0,12 atm."
+wait-oxygen-checklist2 = "Extender los bosques por 50 o más casillas."
+
+carbon-0-1 = "La atmósfera de este planeta tiene algo de dióxido de carbono de más. Las plantas acabarán absorbiéndolo, pero los captadores de carbono lo retiran más rápido. El carbono retirado se guarda bajo tierra y las civilizaciones lo usarán más adelante como combustible fósil.\nPulsa este icono de la barra de herramientas para abrir el menú y elige el captador de carbono. Después pulsa una casilla vacía para construirlo."
+carbon-0-2 = "Si te falta potencia, añade unidades de enjambre de Dyson o retira generadores de oxígeno. En el mismo menú de construir está la opción «Demolición»."
+carbon-checklist1 = "Construir 2 o más captadores de carbono en la superficie."
+
+animal-0-1 = "Si ya hay suficientes bosques, puedes introducir tus animales favoritos. Para ello necesitas puntos genéticos. Los que tienes se muestran arriba así."
+animal-0-2 = "Los puntos genéticos aumentan poco a poco con el tiempo, y más deprisa cuanta más vida hay en el planeta."
+animal-1-1 = "Para introducir animales, pulsa este icono arriba a la izquierda para abrir la ventana de animales."
+animal-1-2 = "Elige un animal de la lista, pulsa «Introducir» y luego pulsa una casilla para colocarlo. La casilla debe tener un entorno adecuado para ese animal: por ejemplo, una estrella de mar tiene que ir en una casilla de océano. En un entorno adecuado, el animal se reproducirá por las casillas cercanas con el tiempo, y puede mutar en otras especies."
+animal-checklist1 = "Tener animales en más de 30 casillas."
+
+civilize-0-1 = "Los animales acaban evolucionando y formando civilizaciones, pero también puedes darles civilización a propósito. Pulsa este icono de la barra de herramientas de arriba para abrir el menú y elige «Civilizar»."
+civilize-0-2 = "Después, al pulsar una casilla con animales, aparecerá una ciudad de animales civilizados."
+civilize-checklist1 = "Fundar una ciudad civilizada en el planeta."
+
+control-civ-0-1 = "Puedes intervenir en las civilizaciones del planeta y cambiar su rumbo. Pulsa este icono arriba a la izquierda para abrir la ventana de control y elige la pestaña «Civilización»."
+control-civ-0-2 = "Como prueba, sube el control de crecimiento de la población al 150 % o más. Así la población crecerá con más facilidad.\nTambién puedes ajustar la frecuencia de las guerras y las fuentes de energía."
+control-civ-checklist1 = "Ajustar el crecimiento de la población al 150 % o más."
+
+orbital-mirror-0-1 = "El espejo orbital es la mejor forma de ajustar al momento y con precisión la temperatura del planeta para la vida y la civilización. Pulsa este icono arriba a la izquierda para abrir la ventana de edificios y pulsa «+1» en la sección del espejo orbital para construirlo."
+orbital-mirror-0-2 = "El espejo orbital regula directamente la luz de la estrella. Se ajusta con el control de su sección.\nIncluso un cambio pequeño de luz afecta mucho al planeta, así que empieza moviéndolo entre −10 % y −5 % para bajar un poco la temperatura.\nEn la pestaña «Historia» de la ventana de estadísticas ves cómo cambian la temperatura media y la biomasa de todo el planeta. La ventana se abre con este icono abajo a la izquierda."
+orbital-mirror-checklist1 = "Tener un espejo orbital."
+orbital-mirror-checklist2 = "Ajustar el espejo orbital entre −10 % y −5 %."
+
+complete-0-1 = "¡Enhorabuena! Has mejorado el planeta lo bastante para que se desarrolle una civilización. Puedes seguir mejorándolo, cuidar de los animales y la civilización o destruirlos. El tutorial ha terminado, pero puedes seguir jugando. Para empezar en otro planeta, elige «Nueva partida» en el menú principal."

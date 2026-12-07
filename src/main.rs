@@ -35,7 +35,7 @@ use bevy::{
 };
 use clap::Parser;
 
-const APP_NAME: &str = concat!("Gaia Maker v", env!("CARGO_PKG_VERSION"));
+const APP_NAME: &str = concat!("Pangea v", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Parser, Debug)]
 #[clap(author, about, version)]
@@ -151,7 +151,7 @@ impl Plugin for AssetPlugin {
                 .expect("cannot get usr directory path")
                 .parent()
                 .expect("cannot get usr directory path");
-            usr_dir.join("share/games/gaia-maker/assets.tar.gz")
+            usr_dir.join("share/games/pangea/assets.tar.gz")
         }
         #[cfg(all(not(feature = "deb"), not(target_arch = "wasm32")))]
         fn asset_file_path() -> PathBuf {

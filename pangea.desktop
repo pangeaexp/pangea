@@ -1,10 +1,10 @@
 [Desktop Entry]
 Version=1.0
-Name=Gaia Maker
-Comment=Planet and terraforming simulation game
-Exec=gaia-maker
-TryExec=gaia-maker
-Icon=gaia-maker
+Name=Pangea
+Comment=Simulación de la Tierra del Paleozoico a Pangea 2
+Exec=pangea
+TryExec=pangea
+Icon=pangea
 StartupNotify=false
 Terminal=false
 Type=Application

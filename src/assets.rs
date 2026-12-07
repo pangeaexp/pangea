@@ -106,6 +106,10 @@ pub struct CreditsAsset(pub BTreeMap<CreditSection, Vec<String>>);
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize, AsRefStr)]
 pub enum CreditSection {
+    #[strum(serialize = "Pangea")]
+    Pangea,
+    #[strum(serialize = "Gaia Maker (juego original)")]
+    OriginalGame,
     Developer,
     #[strum(serialize = "Background Illustration")]
     BackgroundIllustration,

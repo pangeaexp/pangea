@@ -1,40 +1,50 @@
-# ![Gaia Maker](https://garkimasera.github.io/games/images/gaia-maker-logo2.png)
+# Pangea
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/garkimasera/gaia-maker/blob/main/LICENSE)
-[![CI](https://github.com/garkimasera/gaia-maker/actions/workflows/ci.yml/badge.svg)](https://github.com/garkimasera/gaia-maker/actions/workflows/ci.yml)
+Pangea es una simulación de la Tierra en un recorrido de 750 millones de años: desde el
+Paleozoico, hace 500 millones de años, hasta el futuro supercontinente Pangea 2, dentro de
+250 millones. Los continentes se juntan y se separan, llegan las grandes extinciones conocidas
+y las que nos depara el futuro, y el jugador, guardián de la vida, intenta que la biodiversidad
+llegue a Pangea 2 y la sobreviva.
 
-Planet and terraforming simulation game written in Rust
+El juego se compila a WebAssembly y se juega dentro de un espacio de Kunobi.
 
-[Available on Steam](https://store.steampowered.com/app/3662040/Gaia_Maker/)
+> Estado: en desarrollo. Esta rama todavía es, en jugabilidad, Gaia Maker con el nombre Pangea
+> y textos en español. Las reglas nuevas (reloj geológico, deriva continental, extinciones por
+> eras y el guardián) llegan en las próximas versiones.
 
-## Features
+## Origen y créditos
 
-* Simulation of the entire planet based on real physics and geology.
-* Detailed simulation of temperature, biomass, carbon cycle, insolation, and atmospheric composition.
-* Dynamic gameplay where player actions impact the entire planet.
-* Resource acquisition via fusion reactors, Dyson swarms, and more.
-* Various facilities and methods for terraforming (e.g., oxygen generators, aerosol injection).
-* Animal breeding and habitat expansion.
-* Simulation of civilizations' evolution and their planetary impact.
-* Various dynamic events affecting civilizations, such as plagues and wars.
-* Multiple distinct planet types to terraform.
+Pangea es un fork de [Gaia Maker](https://github.com/garkimasera/gaia-maker), un juego de
+simulación de planetas y terraformación escrito en Rust por **T. Okubo (garkimasera)**.
+Todo el motor de simulación, la interfaz y los recursos de partida vienen de Gaia Maker.
 
-## Downloads
+## Licencia
 
-Pre-built packages and wasm version is available at [garkimasera.itch.io/gaia-maker](https://garkimasera.itch.io/gaia-maker)
+- **Código:** GPL-3.0, la misma licencia que Gaia Maker. Ver [LICENSE](LICENSE).
+- **Recursos de `assets/`:** CC BY 4.0, obra de T. Okubo para Gaia Maker, salvo las fuentes
+  (M+ Fonts, licencia SIL OFL, ver `assets/fonts/OFL.txt`). Ver [assets/LICENSE](assets/LICENSE).
+  Los recursos nuevos de Pangea se publicarán también con CC BY 4.0 y se indicarán aquí.
+- Las imágenes y la música no libres de las versiones publicadas de Gaia Maker no están en
+  este repositorio ni se usan en Pangea.
 
-[Github Releases](https://github.com/garkimasera/gaia-maker/releases)
+## Compilar
 
-## Screenshots
+Escritorio:
 
-![Biome](https://garkimasera.github.io/games/images/screenshots/gaia-maker-01.webp)
-![Temperature](https://garkimasera.github.io/games/images/screenshots/gaia-maker-02.webp)
-![Civilization](https://garkimasera.github.io/games/images/screenshots/gaia-maker-03.webp)
+```sh
+cargo run --release
+```
 
-## License
+WebAssembly (para Kunobi):
 
-GPL v3
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.100
+RUSTFLAGS='--cfg getrandom_backend="wasm_js"' \
+  cargo build --release --target wasm32-unknown-unknown --features asset_tar
+wasm-bindgen --target web --no-typescript --out-dir target/wasm-bindgen \
+  target/wasm32-unknown-unknown/release/pangea.wasm
+tar -cf assets.tar -C assets .
+```
 
-Files under `assets` are licensed as CC BY 4.0 (except for font files)
-
-The pre-built packages contain non-free assets that are not included in this repository. Redistribution of these assets is NOT permitted.
+Cómo se empaqueta para el espacio de Kunobi: ver `build-tools/NOTAS.md` en el espacio Pangea.
