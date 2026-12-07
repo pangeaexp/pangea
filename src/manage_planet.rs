@@ -71,7 +71,10 @@ impl Plugin for ManagePlanetPlugin {
                 OnExit(GameState::AssetLoading),
                 (load_global_data, set_save_state),
             )
-            .add_systems(OnEnter(GameState::MainMenu), reset_save_state)
+            .add_systems(
+                OnEnter(GameState::MainMenu),
+                (set_save_state, reset_save_state).chain(),
+            )
             .add_systems(
                 OnEnter(GameState::Running),
                 start_sim.in_set(GameSystemSet::StartSim),
