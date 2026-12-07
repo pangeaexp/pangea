@@ -72,7 +72,6 @@ function useGuardado() {
   const almacenes = ALMACENES.map(nombre => ({ nombre, ...useStoreText(nombre, 'copia'), estado: useStoreStatus(nombre) }))
   const principal = almacenes[0].estado
   const abiertos = almacenes.map(a => a.estado.status === 'open')
-  const abierto = abiertos[0]
   const enAlmacen = abiertos.every(Boolean) && almacenes.every(a => a.estado.canEdit !== false)
   // datos: la copia en memoria que lee el juego. leidos[i]: lo último leído o escrito en el
   // almacén i (texto y claves). hueco: en qué almacén está cada partida. modificadas: claves que el
@@ -80,7 +79,7 @@ function useGuardado() {
   const m = useRef({
     datos: new Map(), leidos: ALMACENES.map(() => ({ texto: null, objeto: {} })), hueco: new Map(),
     modificadas: new Set(), recientes: [], lecturas: ALMACENES.map(() => 0), leyendo: 0,
-    sucio: false, temporizador: null, ultima: 0,
+    sucio: false, temporizador: null, ultima: 0, esperas: ALMACENES.map(() => null),
   })
   const escribir = useRef(null)
   escribir.current = almacenes.map(a => a.setText)
@@ -117,7 +116,6 @@ function useGuardado() {
   const textos = almacenes.map(a => a.text)
   useEffect(() => {
     const st = m.current
-    const esperas = []
     almacenes.forEach((a, i) => {
       if (!abiertos[i] || a.text === st.leidos[i].texto) return
       const text = a.text
@@ -133,12 +131,14 @@ function useGuardado() {
         // Si quedan cambios propios encima de lo leído, el almacén necesita una escritura más.
         if (st.modificadas.size) programar()
         // Un almacén vacío puede ser solo que aún no ha llegado el texto: se espera un momento.
+        // Cada almacén tiene su propia espera: la lectura de otro no la cancela.
+        clearTimeout(st.esperas[i])
         if (t) marcarLeido(i)
-        else esperas.push(setTimeout(() => marcarLeido(i), 1500))
+        else st.esperas[i] = setTimeout(() => marcarLeido(i), 1500)
       }).catch(e => { console.error('Pangea: no se pudo leer', a.nombre, e); marcarLeido(i) })
     })
-    return () => esperas.forEach(clearTimeout)
   }, [...abiertos, ...textos])
+  useEffect(() => () => m.current.esperas.forEach(clearTimeout), [])
 
   // Qué va a cada almacén: en el principal todo lo que no es una partida; en los huecos, las
   // partidas escritas más recientemente, cada una en su hueco de antes si lo tenía.
@@ -229,7 +229,9 @@ function useGuardado() {
   return {
     // Con los almacenes abiertos se espera a haberlos leído; sin almacén (por ejemplo en un enlace
     // web) la partida vive solo en memoria.
-    listo: abierto ? leidos.every((l, i) => l || !abiertos[i]) : (sinEsperar || (principal.status !== 'opening' && principal.status !== undefined)),
+    // Un almacén que aún está abriendo también se espera (como mucho 8 s), para que el juego no
+    // arranque sin las partidas guardadas.
+    listo: sinEsperar || almacenes.every((a, i) => abiertos[i] ? leidos[i] : (a.estado.status !== 'opening' && a.estado.status !== undefined)),
     estado: principal.status,
     enAlmacen,
     motivo: principal.reason,
