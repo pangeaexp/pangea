@@ -1,0 +1,10 @@
+(
+    size: large,
+    cost: 30,
+    habitat: land,
+    temp: (-12, 14),
+    settlement_effect: 0.0,
+    civ_prob: 0.10,
+    color: (0x7a, 0x6a, 0x5a),
+    evolve_from: [("elephant", 1.0)],
+)

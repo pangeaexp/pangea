@@ -1,0 +1,11 @@
+(
+    size: medium,
+    cost: 16,
+    habitat: sea,
+    growth_speed: 100,
+    temp: (8, 30),
+    settlement_effect: 0.6,
+    civ_prob: 0.15,
+    color: (0x3b, 0x7d, 0xc4),
+    evolve_from: [("octopus", 1.0)],
+)

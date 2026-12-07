@@ -1,0 +1,11 @@
+(
+    size: small,
+    cost: 2,
+    habitat: sea,
+    growth_speed: 140,
+    temp: (5, 32),
+    settlement_effect: 0.8,
+    civ_prob: 0.05,
+    color: (0x8b, 0x5e, 0x34),
+    evolve_from: [("starfish", 1.0)],
+)
