@@ -10,6 +10,7 @@ mod decadence;
 mod defs;
 mod event;
 mod exodus;
+pub mod geologia;
 mod geological_event;
 mod heat_transfer;
 mod initial_conditions;
@@ -136,6 +137,7 @@ impl Planet {
         self.update(sim, params);
         self.cycles += 1;
         self.res.apply_diff();
+        self::geologia::advance(self, sim, params);
 
         self::atmo::sim_atmosphere(self, sim, params);
         self::civ_energy::update_civ_energy(self, sim, params);

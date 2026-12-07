@@ -73,6 +73,8 @@ pub struct Sim {
     pub new_achievements: FnvHashSet<Achivement>,
     /// Animal evolution table
     pub animal_evolution_table: AnimalEvolutionTable,
+    /// Capítulos del reloj geológico que hay que enseñar al jugador (pausan la partida)
+    pub capitulos: Vec<ReportContent>,
 }
 
 impl Sim {
@@ -126,6 +128,7 @@ impl Sim {
             war_target_settlements: HashMap::default(),
             new_achievements: FnvHashSet::default(),
             animal_evolution_table: AnimalEvolutionTable::new(params),
+            capitulos: Vec::new(),
         }
     }
 

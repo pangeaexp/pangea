@@ -214,11 +214,23 @@ fn toolbar_ui(
             se_player.play("select-item");
         }
 
-        let hover_text = t!("stat_item", "cycles");
+        // Pangea: la barra superior enseña la fecha geológica en vez de los ciclos.
+        let hover_text = format!(
+            "{}\n{}: {}",
+            crate::text::fecha_geologica(planet.cycles),
+            t!("cycles"),
+            planet.cycles
+        );
         ui.image(textures.get("ui/icon-cycles"))
             .on_hover_text(&hover_text);
-        ui.label(format!("{}", planet.cycles))
-            .on_hover_text(&hover_text);
+        let ma = crate::planet::geologia::ma(planet.cycles);
+        let periodo = crate::planet::geologia::periodo(ma);
+        ui.label(format!(
+            "{} · {}",
+            crate::text::fecha_ma_corta(planet.cycles),
+            t!("geologia/periodo", periodo.id)
+        ))
+        .on_hover_text(&hover_text);
     });
     let left_ui_width = res.response.rect.width();
 

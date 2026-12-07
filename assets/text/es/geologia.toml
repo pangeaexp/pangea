@@ -1,0 +1,57 @@
+[geologia]
+fecha = "Fecha"
+hace-ma = "Hace {$ma} millones de años"
+dentro-de-ma = "Dentro de {$ma} millones de años"
+presente = "El presente"
+continuar = "Continuar"
+titulo-era = "Empieza el {$era}"
+era-primer-periodo = "Primer periodo: {$periodo}."
+titulo-extincion-cerca = "Se acerca una extinción"
+report-periodo = "Empieza el {$periodo}."
+report-era = "Empieza una era nueva: el {$era}."
+report-extincion-cerca = "Dentro de 2 millones de años llega la {$extincion}."
+report-extincion = "Ha llegado la {$extincion}. Ha desaparecido el {$perdidos} % de las poblaciones de animales."
+extincion-consejo = "Lo que sobrevive tendrá que volver a ocupar el planeta. Ayuda a la vida a recuperarse antes de la siguiente."
+
+[geologia.era]
+paleozoico = "Paleozoico"
+mesozoico = "Mesozoico"
+cenozoico = "Cenozoico"
+futuro = "Futuro"
+
+[geologia.era-texto]
+paleozoico = "Hace 500 millones de años los continentes están dispersos y casi toda la vida está en el mar. Por delante quedan la llegada de las plantas a tierra, los primeros bosques y la formación de Pangea. Tu papel es el de guardián de la vida: no puedes mover los continentes ni evitar las extinciones, pero puedes ayudar a que la vida salga adelante."
+mesozoico = "La gran extinción del final del Pérmico ha dejado un mundo casi vacío sobre el supercontinente Pangea. Es la era de los reptiles y de los dinosaurios. Pangea se romperá en Laurasia y Gondwana."
+cenozoico = "Un asteroide ha cerrado el tiempo de los dinosaurios. Los mamíferos y las aves ocupan los huecos que quedan. Los continentes se acercan a su forma actual."
+futuro = "Has llegado al presente. A partir de aquí el viaje es una predicción: el Atlántico se irá cerrando hasta formar Pangea 2, dentro de 250 millones de años. Los nombres de los periodos futuros son del juego."
+
+[geologia.periodo]
+cambrico = "Cámbrico"
+ordovicico = "Ordovícico"
+silurico = "Silúrico"
+devonico = "Devónico"
+carbonifero = "Carbonífero"
+permico = "Pérmico"
+triasico = "Triásico"
+jurasico = "Jurásico"
+cretacico = "Cretácico"
+paleogeno = "Paleógeno"
+neogeno = "Neógeno"
+cuaternario = "Cuaternario"
+porvenir = "Porvenir"
+atlantico-menguante = "Atlántico menguante"
+pangea-2 = "Pangea 2"
+
+[geologia.extincion]
+ordovicico = "extinción del final del Ordovícico"
+devonico = "extinción del Devónico tardío"
+permico = "extinción del final del Pérmico"
+triasico = "extinción del final del Triásico"
+cretacico = "extinción del final del Cretácico"
+
+[geologia.extincion-causa]
+ordovicico = "Causa: una glaciación. Bajarán el CO₂ y la temperatura, y se llevará cerca del 86 % de las especies."
+devonico = "Causa: los océanos se quedan sin oxígeno. Bajarán el oxígeno y el CO₂, y se llevará cerca del 75 % de las especies."
+permico = "Causa: las erupciones de los traps siberianos. Habrá volcanes, CO₂ y calor, y se llevará cerca del 96 % de las especies. Es la peor de todas."
+triasico = "Causa: las erupciones al abrirse el Atlántico. Habrá volcanes y CO₂, y se llevará cerca del 80 % de las especies."
+cretacico = "Causa: el impacto de un asteroide. Habrá polvo, incendios y un invierno de impacto, y se llevará cerca del 76 % de las especies."

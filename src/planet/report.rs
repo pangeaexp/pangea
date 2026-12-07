@@ -146,6 +146,21 @@ pub enum ReportContent {
         id: AnimalId,
         name: String,
     },
+    // Pangea: reloj geológico. Van al final para que las partidas guardadas sigan cargando.
+    EventPeriodoNuevo {
+        periodo: String,
+    },
+    EventEraNueva {
+        era: String,
+        periodo: String,
+    },
+    EventExtincionCerca {
+        id: String,
+    },
+    EventExtincion {
+        id: String,
+        perdidos: u32,
+    },
 }
 
 impl ReportContent {
