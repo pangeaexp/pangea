@@ -15,16 +15,13 @@ import { useStoreStatus, useStoreText } from 'kunobi'
 
 const PARTIDA = 'pangea-partida'
 const METRICAS = 'pangea-metricas'
+// Copias antiguas: gzip + base64 con el prefijo «z1:». Ahora se escribe el JSON tal cual, porque
+// las partidas ya llegan comprimidas desde el juego y así la escritura es síncrona: no se pierde
+// al cerrar o recargar la página.
 const PREFIJO = 'z1:'
-const ESPERA_ESCRITURA = 10000
-
-async function comprimir(texto) {
-  const datos = new Blob([texto]).stream().pipeThrough(new CompressionStream('gzip'))
-  const bytes = new Uint8Array(await new Response(datos).arrayBuffer())
-  let bin = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
-  return PREFIJO + btoa(bin)
-}
+// Una partida guardada se escribe al momento; el resto de cambios (ajustes, datos globales) se
+// agrupan como mucho cada ESPERA_ESCRITURA ms.
+const ESPERA_ESCRITURA = 3000
 
 async function descomprimir(s) {
   if (typeof s !== 'string' || !s) return ''
@@ -101,33 +98,43 @@ function useGuardado() {
     return () => { if (espera) clearTimeout(espera) }
   }, [abierto, text])
 
-  const volcar = async () => {
+  // Escribe la copia en el almacén, de forma síncrona. `forzar` (al cerrar la página) no espera a
+  // una lectura en curso: lo que el juego cambió queda escrito y lo leído se incorporará después.
+  const volcar = (forzar = false) => {
     const st = m.current
-    st.temporizador = null
+    if (st.temporizador) { clearTimeout(st.temporizador); st.temporizador = null }
     if (!st.sucio || !enAlmacenRef.current) return
     // Con una lectura en curso se espera a que termine, para escribir ya la copia combinada.
-    if (st.leyendo) { st.temporizador = setTimeout(() => { volcar().catch(() => {}) }, 200); return }
+    if (st.leyendo && !forzar) { st.temporizador = setTimeout(() => volcar(), 200); return }
     st.sucio = false
     st.ultima = performance.now()
-    // Las claves enviadas siguen protegidas hasta que la escritura sale; después solo se
-    // desmarcan las que no han vuelto a cambiar entretanto.
-    const enviadas = new Map([...st.modificadas].map(k => [k, st.datos.get(k)]))
-    const comprimido = await comprimir(JSON.stringify(Object.fromEntries(st.datos)))
-    st.ultimoTexto = comprimido
-    escribir.current(comprimido)
-    for (const [k, v] of enviadas) if (st.datos.get(k) === v) st.modificadas.delete(k)
+    const texto = JSON.stringify(Object.fromEntries(st.datos))
+    st.ultimoTexto = texto
+    try { escribir.current(texto) } catch (e) { st.sucio = true; console.error('Pangea: no se pudo guardar', e); return }
+    st.modificadas.clear()
   }
-  const programar = () => {
+  const programar = (urgente = false) => {
     const st = m.current
     st.sucio = true
-    if (st.temporizador) return
-    st.temporizador = setTimeout(() => { volcar().catch(() => {}) }, Math.max(0, st.ultima + ESPERA_ESCRITURA - performance.now()))
+    const espera = urgente ? 0 : Math.max(0, st.ultima + ESPERA_ESCRITURA - performance.now())
+    if (st.temporizador) {
+      if (!urgente) return
+      clearTimeout(st.temporizador)
+    }
+    st.temporizador = setTimeout(() => volcar(), espera)
   }
   // Lo cambiado antes de que el almacén abriera se escribe en cuanto abre.
-  useEffect(() => { if (enAlmacen && m.current.sucio) programar() }, [enAlmacen])
-  useEffect(() => () => { const st = m.current; if (st.temporizador) clearTimeout(st.temporizador); if (st.sucio) volcar().catch(() => {}) }, [])
+  useEffect(() => { if (enAlmacen && m.current.sucio) programar(true) }, [enAlmacen])
+  // Al ocultar o cerrar la página, y al desmontar, lo pendiente se escribe sin esperar.
+  useEffect(() => {
+    const ya = () => volcar(true)
+    const oculta = () => { if (document.hidden) ya() }
+    document.addEventListener('visibilitychange', oculta)
+    window.addEventListener('pagehide', ya)
+    return () => { document.removeEventListener('visibilitychange', oculta); window.removeEventListener('pagehide', ya); ya() }
+  }, [])
 
-  const cambiar = k => { m.current.modificadas.add(k); programar() }
+  const cambiar = k => { m.current.modificadas.add(k); programar(k.startsWith('saves/')) }
   const partidas = () => new Set([...m.current.datos.keys()].filter(k => k.startsWith('saves/')).map(k => k.split('/')[1])).size
   return {
     // Con el almacén abierto se espera a haber leído la copia; sin almacén (por ejemplo en un
