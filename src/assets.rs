@@ -292,12 +292,17 @@ fn create_assets_list(
             params.start_planets.push(start_planet);
         }
     }
-    params
-        .start_planets
-        .sort_by(|a, b| match a.habitability.cmp(&b.habitability) {
+    params.start_planets.sort_by(|a, b| {
+        // Pangea: la Tierra, con deriva continental, va la primera.
+        let tierra = |p: &StartPlanet| p.id != crate::planet::deriva::PLANETA_TIERRA;
+        match tierra(a)
+            .cmp(&tierra(b))
+            .then(a.habitability.cmp(&b.habitability))
+        {
             Ordering::Equal => a.id.cmp(&b.id),
             o => o,
-        });
+        }
+    });
 
     // Animal
     for (path, handle) in &planet_asset_collection.animal_handles {
