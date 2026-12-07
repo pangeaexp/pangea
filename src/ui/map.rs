@@ -299,13 +299,7 @@ fn map_img(
                         .structure
                         .as_ref()
                         .map(|s| s.kind())
-                        .and_then(|kind| {
-                            if matches!(kind, StructureKind::Settlement) {
-                                None
-                            } else {
-                                Some(kind)
-                            }
-                        })
+                        .filter(|kind| !matches!(kind, StructureKind::Settlement))
                     {
                         STRUCTURE_COLORS[&kind]
                     } else if planet.map[(x, y)].biome.is_land() {

@@ -65,6 +65,7 @@ fn main() {
         title: APP_NAME.into(),
         present_mode: PresentMode::Fifo,
         canvas: Some("#game-screen".into()),
+        fit_canvas_to_parent: true,
         ..default()
     };
     match crate::platform::PreferredWindowResolution::get() {
@@ -109,6 +110,7 @@ fn main() {
         .add_plugins(manage_planet::ManagePlanetPlugin)
         .add_plugins(achivement_save::AchivementPlugin)
         .insert_resource(WinitSettings::game())
+        .add_systems(Update, crate::platform::kunobi_control)
         .init_resource::<GameSpeed>()
         .run();
 }
@@ -161,7 +163,7 @@ impl Plugin for AssetPlugin {
         }
         #[cfg(all(not(feature = "deb"), target_arch = "wasm32"))]
         fn asset_file_path() -> PathBuf {
-            "assets.tar".into()
+            platform::asset_archive_path()
         }
 
         app.add_plugins(bevy_asset_tar::AssetTarPlugin {
