@@ -30,6 +30,9 @@ const ESPERA_ESCRITURA = 3000
 // siguen en memoria mientras se juega.
 const ALMACENES = [PARTIDA, 'pangea-partida-2', 'pangea-partida-3', 'pangea-partida-4', 'pangea-partida-5', 'pangea-partida-6', 'pangea-partida-7']
 const HUECOS = 3
+// Lo más que cabe en el campo de texto de un almacén (256 KiB), con un poco de margen.
+const LIMITE_CAMPO = 255 * 1024
+const bytes = t => new TextEncoder().encode(t).length
 
 // Cada trozo lleva delante una marca de la partida entera («marca|»): si los dos trozos no son de
 // la misma escritura, la partida no se carga. Una partida sin marca es de antes de partirlas.
@@ -110,6 +113,9 @@ function useGuardado() {
   // El vaciado al desmontar usa el estado actual de los almacenes, no el del primer render.
   const enAlmacenRef = useRef(enAlmacen)
   enAlmacenRef.current = enAlmacen
+  // Aviso en pantalla cuando algo no se ha podido guardar.
+  const [aviso, setAviso] = useState('')
+  const avisar = t => setAviso(a => (a === t ? a : t))
   const [leidos, setLeidos] = useState(() => ALMACENES.map(() => false))
   const marcarLeido = i => setLeidos(l => (l[i] ? l : l.map((v, j) => v || j === i)))
   // Si el almacén no llega a abrir, se juega igual con la partida en memoria.
@@ -222,10 +228,28 @@ function useGuardado() {
     if (st.leyendo && !forzar) { st.temporizador = setTimeout(() => volcar(), 200); return }
     st.sucio = false
     st.ultima = performance.now()
-    reparto().forEach((objeto, i) => {
+    const objetos = reparto()
+    const textos = objetos.map(o => JSON.stringify(o))
+    // Un hueco (o el almacén principal) que no cabe no se escribe: así el almacén conserva la
+    // versión anterior entera, y en pantalla se avisa de que la partida nueva no se ha guardado.
+    const noCaben = new Set()
+    textos.forEach((t, i) => {
+      if (bytes(t) <= LIMITE_CAMPO) return
+      noCaben.add(i)
+      if (i > 0 && i <= HUECOS) noCaben.add(i + HUECOS)
+      if (i > HUECOS) noCaben.add(i - HUECOS)
+    })
+    if (noCaben.size) {
+      const partidas = [...noCaben].flatMap(i => Object.keys(objetos[i])).filter(esPartida).map(k => k.split('/').slice(1).join('/'))
+      const kb = Math.max(...[...noCaben].map(i => Math.round(bytes(textos[i]) / 1024)))
+      anotar('no-cabe', '', { almacenes: [...noCaben], partidas, kb })
+      avisar(`No se ha podido guardar ${[...new Set(partidas)].join(', ') || 'la partida'}: un trozo ocupa ${kb} KB y el límite es 256 KB. Sigue en la memoria mientras no cierres Pangea.`)
+    } else avisar('')
+    objetos.forEach((objeto, i) => {
+      if (noCaben.has(i)) return
       // Un almacén que aún no se ha leído no se pisa: su texto llegará y se combinará después.
       if (st.leidos[i].texto === null) { st.sucio = true; return }
-      const texto = JSON.stringify(objeto)
+      const texto = textos[i]
       if (texto === st.leidos[i].texto) return
       try {
         escribir.current[i](texto)
@@ -234,10 +258,13 @@ function useGuardado() {
       } catch (e) {
         st.sucio = true
         anotar(`error ${i}`, texto, { error: String(e?.message ?? e) })
+        avisar(`No se ha podido guardar en el espacio: ${String(e?.message ?? e)}`)
         console.error('Pangea: no se pudo guardar', ALMACENES[i], e)
       }
     })
-    if (!st.leyendo && !st.sucio) st.modificadas.clear()
+    // Si algo no cabía, sus cambios siguen pendientes: una lectura posterior no debe devolver la
+    // versión del almacén (por ejemplo, una partida que el juego ya había borrado).
+    if (!st.leyendo && !st.sucio && !noCaben.size) st.modificadas.clear()
   }
   const programar = (urgente = false) => {
     const st = m.current
@@ -279,6 +306,7 @@ function useGuardado() {
     listo: sinEsperar || almacenes.every((a, i) => abiertos[i] ? leidos[i] : (a.estado.status !== 'opening' && a.estado.status !== undefined)),
     estado: principal.status,
     enAlmacen,
+    aviso,
     motivo: principal.reason,
     partidas,
     almacen: {
@@ -324,7 +352,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = '2026-12-07.9'
+const VERSION_MOTOR = '2026-12-07.10'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`
@@ -457,6 +485,11 @@ export function Pangea({ glue, wasm, recursos }) {
     <section aria-label="Pangea">
       <div ref={contenedor} style={caja}>
         <div ref={hueco} style={{ position: 'absolute', inset: 0 }} />
+        {guardado.aviso && (
+          <p role="alert" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, margin: 0, padding: '0.5rem 0.75rem', borderRadius: 6, background: 'rgba(140, 24, 24, 0.92)', color: '#fff', fontSize: 14, zIndex: 2 }}>
+            {guardado.aviso}
+          </p>
+        )}
         {estado !== 'jugando' && (
           <div style={{ ...capa, background: estado === 'pausa' ? 'rgba(13, 13, 13, 0.85)' : 'transparent' }}>
             {estado === 'cargando' ? <p role="status">Cargando Pangea…</p> : (
