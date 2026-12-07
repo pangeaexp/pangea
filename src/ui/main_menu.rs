@@ -98,9 +98,8 @@ pub fn main_menu(
                             se_player.play("window-open");
                         }
 
-                        if ui.button(t!("exit")).clicked() {
+                        if ui.button(t!("exit")).clicked() && crate::platform::window_close() {
                             app_exit_events.send(bevy::app::AppExit::Success);
-                            crate::platform::window_close();
                         }
 
                         ui.separator();

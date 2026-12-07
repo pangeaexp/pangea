@@ -191,7 +191,10 @@ pub fn init_rayon(num_threads: usize) {
 
 pub fn window_open() {}
 
-pub fn window_close() {}
+/// Returns whether the app should exit.
+pub fn window_close() -> bool {
+    true
+}
 
 pub fn kunobi_control() {}
 

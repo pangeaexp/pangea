@@ -137,7 +137,7 @@ function useGuardado() {
   }, [])
 
   const cambiar = k => { m.current.modificadas.add(k); programar(k.startsWith('saves/')) }
-  const partidas = () => new Set([...m.current.datos.keys()].filter(k => k.startsWith('saves/')).map(k => k.split('/')[1])).size
+  const partidas = () => new Set([...m.current.datos.keys()].map(k => k.split('/')).filter(p => p[0] === 'saves' && p.length > 2).map(p => p[1])).size
   return {
     // Con el almacén abierto se espera a haber leído la copia; sin almacén (por ejemplo en un
     // enlace web) la partida vive solo en memoria.
@@ -183,41 +183,96 @@ function useMedidor(activo, escribirMetricas) {
 const caja = { position: 'relative', width: 'min(100%, calc(78vh * 16 / 9))', margin: '0 auto', aspectRatio: '16 / 9', background: '#0d0d0d', borderRadius: 8, overflow: 'hidden' }
 const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12, color: '#f3ead7', textAlign: 'center', padding: 16 }
 
+// Un solo motor por visor. Bevy no se puede volver a arrancar en la misma página: tras cerrar
+// la app, sus manejadores de eventos siguen vivos y fallan («Unreachable code»). Así que el motor
+// se crea una vez, con su propio lienzo, y se guarda en globalThis: «Salir» y salir de la página
+// solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
+// Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
+// siga vivo en el visor no se reutiliza.
+const VERSION_MOTOR = '2026-12-07.2'
+
+function motorGlobal(wasm) {
+  const clave = `${VERSION_MOTOR} ${wasm}`
+  const previo = globalThis.__pangeaMotor
+  if (previo && previo.clave !== clave) {
+    pausarMotor(previo, true)
+    previo.lienzo?.remove()
+    globalThis.__pangeaMotor = null
+  }
+  return (globalThis.__pangeaMotor ??= {
+    clave,
+    control: { estado: 1 },
+    audios: new Set(),
+    lienzo: null,
+    arranque: null, // promesa del arranque, o null si no ha arrancado
+    almacen: null, // guardado del componente montado
+    alSalir: null,
+  })
+}
+
+function lienzoDelMotor(motor) {
+  if (!motor.lienzo) {
+    // Un lienzo de un motor anterior conserva el id; se le quita para que Bevy encuentre este.
+    document.querySelectorAll('#game-screen').forEach(viejo => viejo.removeAttribute('id'))
+    const c = document.createElement('canvas')
+    c.id = 'game-screen'
+    c.tabIndex = 0
+    Object.assign(c.style, { display: 'block', width: '100%', height: '100%', touchAction: 'none', outline: 'none' })
+    motor.lienzo = c
+  }
+  return motor.lienzo
+}
+
+function pausarMotor(motor, pausa) {
+  motor.control.estado = pausa ? 1 : 0
+  motor.audios.forEach(a => { if (a.state !== 'closed') (pausa ? a.suspend() : a.resume()).catch(() => {}) })
+}
+
 export function Pangea({ glue, wasm, recursos }) {
-  const sesion = useRef(null)
-  const [estado, setEstado] = useState('inactivo')
+  const motor = motorGlobal(wasm)
+  const [estado, setEstado] = useState(() => (motor.arranque ? 'pausa' : 'inactivo'))
   const [mensaje, setMensaje] = useState('')
   const [verFps, setVerFps] = useState(false)
   const guardado = useGuardado()
   const metricas = useStoreText(METRICAS, 'informe')
   const fps = useMedidor(estado === 'jugando', metricas.setText)
+  const jugando = useRef(false)
+  jugando.current = estado === 'jugando'
 
-  function parar(motivo) {
-    const s = sesion.current
-    if (!s) return
-    sesion.current = null
-    s.control.estado = 2
-    setTimeout(() => {
-      s.audios.forEach(a => { if (a.state !== 'closed') a.close().catch(() => {}) })
-      try { s.lienzo?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext() } catch {}
-      if (globalThis.pangeaKunobi === s.puente) delete globalThis.pangeaKunobi
-    }, 500)
-    setEstado(motivo === 'salir' ? 'inactivo' : 'parado')
+  // El puente que usa el juego apunta siempre al guardado del componente montado.
+  motor.almacen = guardado.almacen
+  if (globalThis.pangeaKunobi?.motor !== motor) {
+    globalThis.pangeaKunobi = {
+      motor,
+      leer: k => motor.almacen?.leer(k) ?? null,
+      escribir: (k, v) => motor.almacen?.escribir(k, v),
+      borrar: k => motor.almacen?.borrar(k),
+      claves: () => motor.almacen?.claves() ?? [],
+      urlRecursos: () => motor.recursos,
+      estado: () => motor.control.estado,
+      salir: () => motor.alSalir?.(),
+    }
   }
+  motor.recursos = recursos
 
-  useEffect(() => () => parar('salir'), [])
+  // Coloca el lienzo del motor en esta página y lo retira (pausado) al salir de ella.
+  const hueco = useRef(null)
+  useEffect(() => {
+    const lienzo = lienzoDelMotor(motor)
+    hueco.current?.appendChild(lienzo)
+    motor.alSalir = () => { pausarMotor(motor, true); setEstado('pausa') }
+    return () => {
+      motor.alSalir = null
+      pausarMotor(motor, true)
+      lienzo.remove()
+    }
+  }, [])
 
-  // Pausa cuando la página no se ve (otra ventana, otra página o fuera de la vista).
+  // Pausa cuando la página no se ve (otra ventana o fuera de la vista).
   const contenedor = useRef(null)
   useEffect(() => {
     let visible = true
-    const act = () => {
-      const s = sesion.current
-      if (!s || s.control.estado === 2) return
-      const pausa = document.hidden || !visible
-      s.control.estado = pausa ? 1 : 0
-      s.audios.forEach(a => { if (a.state !== 'closed') (pausa ? a.suspend() : a.resume()).catch(() => {}) })
-    }
+    const act = () => { if (jugando.current) pausarMotor(motor, document.hidden || !visible) }
     document.addEventListener('visibilitychange', act)
     const obs = typeof IntersectionObserver === 'function' ? new IntersectionObserver(e => { visible = e[e.length - 1].isIntersecting; act() }) : null
     if (contenedor.current) obs?.observe(contenedor.current)
@@ -225,38 +280,39 @@ export function Pangea({ glue, wasm, recursos }) {
   }, [])
 
   async function jugar() {
-    if (sesion.current) return
-    setEstado('cargando'); setMensaje('')
-    const control = { estado: 0 }
-    const audios = new Set()
-    const puente = {
-      ...guardado.almacen,
-      urlRecursos: () => recursos,
-      estado: () => control.estado,
-      salir: () => parar('salir'),
+    setMensaje('')
+    if (motor.arranque) {
+      setEstado('cargando')
+      try { await motor.arranque } catch {}
+      if (!motor.arranque) return jugar()
+      pausarMotor(motor, false)
+      setEstado('jugando')
+      motor.lienzo?.focus({ preventScroll: true })
+      return
     }
-    const s = { control, audios, puente, lienzo: contenedor.current?.querySelector('canvas') }
-    sesion.current = s
-    globalThis.pangeaKunobi = puente
-    try {
-      const init = await cargarGlue(glue, audios)
+    setEstado('cargando')
+    motor.arranque = (async () => {
+      const init = await cargarGlue(glue, motor.audios)
       const r = await fetch(wasm)
       if (!r.ok) throw new Error(`No se pudo leer el motor (HTTP ${r.status}).`)
       const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
       const modulo = await WebAssembly.compile(bytes)
-      if (sesion.current !== s) return
-      setEstado('jugando')
+      pausarMotor(motor, false)
       await new Promise(res => requestAnimationFrame(res))
       try {
         await init({ module_or_path: modulo })
       } catch (e) {
-        // winit en la web puede lanzar una excepción de control de flujo al arrancar el bucle.
+        // winit en la web lanza esta excepción a propósito al arrancar su bucle.
         if (!String(e?.message ?? e).includes('Using exceptions for control flow')) throw e
       }
-      s.lienzo?.focus({ preventScroll: true })
+    })()
+    setEstado('jugando')
+    try {
+      await motor.arranque
+      motor.lienzo?.focus({ preventScroll: true })
     } catch (e) {
       console.error('Pangea: error al iniciar', e)
-      parar('error')
+      motor.arranque = null
       setMensaje(e instanceof Error ? e.message : String(e))
       setEstado('error')
     }
@@ -265,16 +321,15 @@ export function Pangea({ glue, wasm, recursos }) {
   return (
     <section aria-label="Pangea">
       <div ref={contenedor} style={caja}>
-        <canvas id="game-screen" tabIndex={0} style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', outline: 'none' }} />
+        <div ref={hueco} style={{ position: 'absolute', inset: 0 }} />
         {estado !== 'jugando' && (
-          <div style={capa}>
+          <div style={{ ...capa, background: estado === 'pausa' ? 'rgba(13, 13, 13, 0.85)' : 'transparent' }}>
             {estado === 'cargando' ? <p role="status">Cargando Pangea…</p> : (
               <>
                 <h2 style={{ margin: 0 }}>Pangea</h2>
                 {mensaje && <p role="alert">{mensaje}</p>}
-                {estado === 'parado' && <p>El juego se ha detenido. Pulsa Jugar para volver a empezar desde tu última partida guardada.</p>}
                 <button type="button" onClick={jugar} disabled={!guardado.listo} style={{ padding: '0.55rem 1.5rem', borderRadius: 8, background: '#e0b46b', color: '#1b140c', fontWeight: 700, cursor: 'pointer' }}>
-                  {!guardado.listo ? 'Cargando partida…' : estado === 'error' ? 'Reintentar' : 'Jugar'}
+                  {!guardado.listo ? 'Cargando partida…' : estado === 'error' ? 'Reintentar' : estado === 'pausa' ? 'Continuar' : 'Jugar'}
                 </button>
               </>
             )}
