@@ -233,6 +233,7 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
     // Golpe directo a la vida
     let mut antes = 0u32;
     let mut perdidos = 0u32;
+    let mut carbono_liberado = 0.0;
     for tile in planet.map.iter_mut() {
         for animal in tile.animal.iter_mut() {
             if animal.is_some() {
@@ -243,8 +244,15 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
                 }
             }
         }
-        tile.biomass *= 1.0 - e.perdida * 0.5;
+        // La biomasa perdida no desaparece del ciclo del carbono: la mitad se quema o se
+        // descompone y vuelve al aire, y la otra mitad queda enterrada en la casilla.
+        let perdida = tile.biomass * e.perdida * 0.5;
+        tile.biomass -= perdida;
+        let carbono = perdida * sim.biomass_density_to_mass();
+        carbono_liberado += carbono * 0.5;
+        tile.buried_carbon += carbono * 0.5;
     }
+    planet.atmo.release_carbon(carbono_liberado);
 
     // Causa, traducida a las palancas del clima
     match e.causa {
@@ -267,20 +275,17 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
             }
         }
         Causa::Impacto => {
+            // Invierno de impacto: el polvo y el hollín en la atmósfera tapan el sol en todo
+            // el planeta (más aerosoles, más nubes). No se usa el polvo negro de gaia-maker,
+            // que oscurece el suelo y lo calienta.
             let centro = punto_al_azar(planet, sim);
-            for _ in 0..40 {
-                let p = punto_cercano(sim, centro, 8);
-                planet.map[p].tile_events.insert(TileEvent::BlackDust {
-                    remaining_cycles: params.event.black_dust_cycles,
-                });
-            }
-            for _ in 0..12 {
-                let p = punto_cercano(sim, centro, 4);
+            for _ in 0..24 {
+                let p = punto_cercano(sim, centro, 6);
                 if planet.map[p].biome.is_land() {
                     planet.map[p].tile_events.insert(TileEvent::Fire);
                 }
             }
-            planet.atmo.aerosol += 0.6;
+            planet.atmo.aerosol += 1.0;
         }
     }
 
