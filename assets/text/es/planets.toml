@@ -6,6 +6,7 @@ hostile = "Hostil"
 
 [planet]
 custom = "Personalizado"
+tierra = "La Tierra hace 500 millones de años"
 continental = "Planeta continental"
 archipelago = "Planeta archipiélago"
 ice = "Planeta helado"
@@ -13,6 +14,7 @@ desert = "Planeta desértico"
 barren = "Planeta yermo"
 
 [planet.desc]
+tierra = "La Tierra a finales del Cámbrico, con los continentes dispersos. Los continentes se mueven con el tiempo: se juntarán en Pangea, se separarán y volverán a juntarse en Pangea 2 dentro de 250 millones de años. Los mapas están simplificados a mano."
 continental = "Un planeta con océano y continente. Aunque no tiene oxígeno, el océano facilita que se mantenga la vida. Es el cuerpo celeste más adecuado para la terraformación."
 archipelago = "Un planeta cubierto casi por completo de océanos, con muy poca tierra firme. Es un buen entorno para la vida, pero el hábitat para la vida terrestre será limitado."
 ice = "Un planeta cubierto de hielo. Por su baja temperatura no hay vida, pero si se consiguiera calentarlo se obtendría agua, imprescindible para la vida."

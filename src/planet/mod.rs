@@ -8,6 +8,7 @@ mod civ;
 mod civ_energy;
 mod decadence;
 mod defs;
+pub mod deriva;
 mod event;
 mod exodus;
 pub mod geologia;
@@ -137,7 +138,10 @@ impl Planet {
         self.update(sim, params);
         self.cycles += 1;
         self.res.apply_diff();
-        self::geologia::advance(self, sim, params);
+        if !sim.preparando {
+            self::geologia::advance(self, sim, params);
+            self::deriva::advance(self, sim, params);
+        }
 
         self::atmo::sim_atmosphere(self, sim, params);
         self::civ_energy::update_civ_energy(self, sim, params);
@@ -242,7 +246,12 @@ pub fn start_planet_to_start_params(id: &str, params: &Params) -> StartParams {
         height_table: start_planet.height_table.clone(),
         target_sea_level: start_planet.target_sea_level,
         target_sea_area: start_planet.target_sea_area,
-        height_map: start_planet.height_map.clone(),
+        height_map: if id == deriva::PLANETA_TIERRA {
+            let (w, h) = params.default_start_params.size;
+            deriva::mapa_altura(geologia::MA_INICIO, w, h)
+        } else {
+            start_planet.height_map.clone()
+        },
         initial_buried_carbon: start_planet.initial_buried_carbon.clone(),
         ..params.default_start_params.clone()
     }

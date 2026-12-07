@@ -80,6 +80,7 @@ impl Planet {
 
         // Simulate before start
         let mut sim = Sim::new(&planet, params);
+        sim.preparando = true;
         planet.advance(&mut sim, params);
         for initial_condition in &start_params.initial_conditions {
             initial_conditions::apply_initial_condition(

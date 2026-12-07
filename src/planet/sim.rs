@@ -75,6 +75,9 @@ pub struct Sim {
     pub animal_evolution_table: AnimalEvolutionTable,
     /// Capítulos del reloj geológico que hay que enseñar al jugador (pausan la partida)
     pub capitulos: Vec<ReportContent>,
+    /// Pangea: true mientras Planet::new prepara el planeta. Esos ciclos no cuentan para el reloj
+    /// geológico ni para la deriva, porque después planet.cycles vuelve a 0.
+    pub preparando: bool,
 }
 
 impl Sim {
@@ -129,6 +132,7 @@ impl Sim {
             new_achievements: FnvHashSet::default(),
             animal_evolution_table: AnimalEvolutionTable::new(params),
             capitulos: Vec::new(),
+            preparando: false,
         }
     }
 
