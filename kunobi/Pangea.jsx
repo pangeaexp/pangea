@@ -26,6 +26,8 @@ const ESPERA_ESCRITURA = 3000
 // dos ya no se escribía nada (y al volver solo quedaba el primer autoguardado). Así que en el
 // almacén se guarda solo la última partida escrita; las anteriores siguen en memoria mientras se juega.
 const PARTIDAS_EN_ALMACEN = 1
+// Una partida guardada es saves/<carpeta>/<archivo>; saves/achivements (los logros) no lo es.
+const esPartida = k => /^saves\/[^/]+\/./.test(k)
 
 async function descomprimir(s) {
   if (typeof s !== 'string' || !s) return ''
@@ -144,7 +146,7 @@ function useGuardado() {
 
   const cambiar = k => {
     const st = m.current
-    if (k.startsWith('saves/')) {
+    if (esPartida(k)) {
       st.recientes = st.recientes.filter(r => r !== k)
       if (st.datos.has(k)) st.recientes.push(k)
     }
@@ -176,7 +178,7 @@ function copiaParaAlmacen(st) {
   const recientes = st.recientes.filter(k => st.datos.has(k)).slice(-PARTIDAS_EN_ALMACEN)
   if (!recientes.length) return st.datos
   const quedan = new Set(recientes)
-  return new Map([...st.datos].filter(([k]) => !k.startsWith('saves/') || quedan.has(k)))
+  return new Map([...st.datos].filter(([k]) => !esPartida(k) || quedan.has(k)))
 }
 
 function useMedidor(activo, escribirMetricas) {
@@ -213,7 +215,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = '2026-12-07.5'
+const VERSION_MOTOR = '2026-12-07.6'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`
