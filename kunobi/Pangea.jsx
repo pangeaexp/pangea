@@ -262,7 +262,9 @@ function useGuardado() {
         console.error('Pangea: no se pudo guardar', ALMACENES[i], e)
       }
     })
-    if (!st.leyendo && !st.sucio) st.modificadas.clear()
+    // Si algo no cabía, sus cambios siguen pendientes: una lectura posterior no debe devolver la
+    // versión del almacén (por ejemplo, una partida que el juego ya había borrado).
+    if (!st.leyendo && !st.sucio && !noCaben.size) st.modificadas.clear()
   }
   const programar = (urgente = false) => {
     const st = m.current
