@@ -24,27 +24,48 @@ pub fn dialogs(
 
     let mut close = false;
 
-    let Dialog::Civilize { p, id } = dialog;
-
     occupied_screen_space.opening_modal = true;
 
-    egui::Modal::new("civilize-animal".into()).show(egui_ctxs.ctx_mut(), |ui| {
-        ui.vertical_centered(|ui| {
-            ui.label(t!("msg/civilize-animal"));
-            ui.label(t!("animal", id));
-            ui.separator();
-            if ui.button(t!("ok")).clicked() {
-                planet.civilize_animal(*p, *id, &params);
-                close = true;
-                update_draw.update();
-                se_player.play_with_priority("civilize", true);
-            }
-            if ui.button(t!("cancel")).clicked() {
-                close = true;
-                se_player.play("window-close");
-            }
-        });
-    });
+    match dialog {
+        Dialog::Civilize { p, id } => {
+            egui::Modal::new("civilize-animal".into()).show(egui_ctxs.ctx_mut(), |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.label(t!("msg/civilize-animal"));
+                    ui.label(t!("animal", id));
+                    ui.separator();
+                    if ui.button(t!("ok")).clicked() {
+                        planet.civilize_animal(*p, *id, &params);
+                        close = true;
+                        update_draw.update();
+                        se_player.play_with_priority("civilize", true);
+                    }
+                    if ui.button(t!("cancel")).clicked() {
+                        close = true;
+                        se_player.play("window-close");
+                    }
+                });
+            });
+        }
+        Dialog::Capitulo(content) => {
+            let (titulo, texto) = crate::text::capitulo(content);
+            egui::Modal::new("capitulo-geologico".into()).show(egui_ctxs.ctx_mut(), |ui| {
+                ui.set_max_width(420.0);
+                ui.vertical_centered(|ui| {
+                    ui.heading(titulo);
+                    ui.label(crate::text::fecha_geologica(planet.cycles));
+                });
+                ui.separator();
+                ui.label(texto);
+                ui.separator();
+                ui.vertical_centered(|ui| {
+                    if ui.button(t!("geologia/continuar")).clicked() {
+                        close = true;
+                        se_player.play("window-close");
+                    }
+                });
+            });
+        }
+    }
 
     if close {
         wos.dialogs.pop();

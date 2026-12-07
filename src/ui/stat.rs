@@ -141,6 +141,14 @@ fn planet_stat(
             .on_hover_text(&hover_text);
         ui.end_row();
 
+        let hover_text = crate::text::fecha_geologica(planet.cycles);
+        ui.image(textures.get("ui/icon-cycles"))
+            .on_hover_text(&hover_text);
+        ui.label(t!("geologia/fecha")).on_hover_text(&hover_text);
+        ui.label(crate::text::fecha_ma_corta(planet.cycles))
+            .on_hover_text(&hover_text);
+        ui.end_row();
+
         let hover_text = t!("stat_item", "radius");
         ui.image(textures.get("ui/icon-radius"))
             .on_hover_text(&hover_text);

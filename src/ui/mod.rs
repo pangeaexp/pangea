@@ -82,9 +82,14 @@ impl Default for WindowsOpenState {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Dialog {
-    Civilize { p: Coords, id: AnimalId },
+    Civilize {
+        p: Coords,
+        id: AnimalId,
+    },
+    /// Capítulo del reloj geológico: era nueva, aviso de extinción o extinción
+    Capitulo(crate::planet::ReportContent),
 }
 
 #[derive(Clone, Default, Resource)]

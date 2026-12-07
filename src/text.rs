@@ -74,6 +74,24 @@ impl Report {
             ReportContent::EventExodusCompleted { name, .. } => {
                 (Notice, t!("report/exodus-completed"; civ = name))
             }
+            ReportContent::EventPeriodoNuevo { periodo } => {
+                let periodo = t!("geologia/periodo", periodo);
+                (Notice, t!("geologia/report-periodo"; periodo = periodo))
+            }
+            ReportContent::EventEraNueva { era, .. } => {
+                let era = t!("geologia/era", era);
+                (Notice, t!("geologia/report-era"; era = era))
+            }
+            ReportContent::EventExtincionCerca { id } => {
+                let extincion = t!("geologia/extincion", id);
+                (
+                    Warn,
+                    t!("geologia/report-extincion-cerca"; extincion = extincion),
+                )
+            }
+            ReportContent::EventExtincion { id, perdidos } => {
+                (Warn, texto_extincion(id, *perdidos))
+            }
         }
     }
 }
@@ -104,5 +122,120 @@ pub fn format_float_1000(value: f32, precision: usize) -> compact_str::CompactSt
         format_compact!("{:.3}", value)
     } else {
         format_compact!("{}", value)
+    }
+}
+
+/// Fecha geológica de un ciclo, por ejemplo «hace 443,8 millones de años · Silúrico (Paleozoico)».
+pub fn fecha_geologica(cycles: u64) -> String {
+    let ma = crate::planet::geologia::ma(cycles);
+    let periodo = crate::planet::geologia::periodo(ma);
+    format!(
+        "{} · {} ({})",
+        fecha_ma(ma),
+        t!("geologia/periodo", periodo.id),
+        t!("geologia/era", periodo.era)
+    )
+}
+
+/// Fecha corta en millones de años, por ejemplo «−443,8 Ma» o «+12,5 Ma».
+pub fn fecha_ma_corta(cycles: u64) -> String {
+    let ma = crate::planet::geologia::ma(cycles);
+    let signo = if ma < -0.025 {
+        "−"
+    } else if ma > 0.025 {
+        "+"
+    } else {
+        ""
+    };
+    format!("{}{} Ma", signo, decimal_es(ma.abs()))
+}
+
+/// Fecha en millones de años redondeada, para la barra superior: «−334 Ma».
+pub fn fecha_ma_barra(cycles: u64) -> String {
+    let ma = crate::planet::geologia::ma(cycles).round();
+    let signo = if ma < 0.0 {
+        "−"
+    } else if ma > 0.0 {
+        "+"
+    } else {
+        ""
+    };
+    format!("{}{} Ma", signo, ma.abs())
+}
+
+fn fecha_ma(ma: f64) -> String {
+    if ma < -0.025 {
+        t!("geologia/hace-ma"; ma = decimal_es(-ma))
+    } else if ma > 0.025 {
+        t!("geologia/dentro-de-ma"; ma = decimal_es(ma))
+    } else {
+        t!("geologia/presente")
+    }
+}
+
+/// Número con una cifra decimal y coma decimal, como se escribe en español.
+fn decimal_es(x: f64) -> String {
+    format!("{x:.1}").replace('.', ",")
+}
+
+/// Título y texto del diálogo de un capítulo del reloj geológico.
+pub fn capitulo(content: &ReportContent) -> (String, String) {
+    match content {
+        ReportContent::EventEraNueva { era, periodo } => {
+            let nombre_era = t!("geologia/era", era);
+            let nombre_periodo = t!("geologia/periodo", periodo);
+            (
+                t!("geologia/titulo-era"; era = nombre_era),
+                format!(
+                    "{}\n\n{}",
+                    t!("geologia/era-texto", era),
+                    t!("geologia/era-primer-periodo"; periodo = nombre_periodo)
+                ),
+            )
+        }
+        ReportContent::EventExtincionCerca { id } => {
+            let extincion = t!("geologia/extincion", id);
+            (
+                t!("geologia/titulo-extincion-cerca"),
+                format!(
+                    "{}\n\n{}",
+                    t!("geologia/report-extincion-cerca"; extincion = extincion),
+                    t!("geologia/extincion-causa", id)
+                ),
+            )
+        }
+        ReportContent::EventExtincion { id, perdidos } => (
+            mayuscula_inicial(&t!("geologia/extincion", id)),
+            format!(
+                "{}\n\n{}",
+                texto_extincion(id, *perdidos),
+                t!("geologia/extincion-consejo")
+            ),
+        ),
+        other => {
+            let report = crate::planet::Report {
+                cycles: 0,
+                content: other.clone(),
+            };
+            (String::new(), report.text().1)
+        }
+    }
+}
+
+fn texto_extincion(id: &str, perdidos: Option<u32>) -> String {
+    let extincion = t!("geologia/extincion", id);
+    match perdidos {
+        Some(perdidos) => {
+            t!("geologia/report-extincion"; extincion = extincion, perdidos = perdidos)
+        }
+        None => t!("geologia/report-extincion-sin-animales"; extincion = extincion),
+    }
+}
+
+fn mayuscula_inicial(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(primera) => primera.to_uppercase().chain(c).collect(),
+        None => String::new(),
     }
 }

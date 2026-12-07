@@ -169,7 +169,7 @@ fn update(
     mut speed: ResMut<GameSpeed>,
     hover_tile: Query<&HoverTile>,
     time: Res<Time<Real>>,
-    wos: Res<WindowsOpenState>,
+    mut wos: ResMut<WindowsOpenState>,
     conf: Res<Conf>,
     (mut last_advance_planet, mut last_update_draw, mut last_frame, mut delay_counter): (
         Local<Duration>,
@@ -226,6 +226,14 @@ fn update(
         planet.advance(&mut sim, &params);
         planet.monitor(&params, conf.report_lifespan);
         *last_advance_planet = now;
+
+        // Capítulos del reloj geológico: pausan la partida y se enseñan en un diálogo.
+        if !sim.capitulos.is_empty() {
+            *speed = GameSpeed::Paused;
+            for content in sim.capitulos.drain(..) {
+                wos.dialogs.insert(0, crate::ui::Dialog::Capitulo(content));
+            }
+        }
 
         if conf.autosave_enabled && planet.cycles % conf.autosave_cycle_duration == 0 {
             ew_manage_planet.send(ManagePlanet::Save {
