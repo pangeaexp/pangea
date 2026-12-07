@@ -22,10 +22,11 @@ const PREFIJO = 'z1:'
 // Una partida guardada se escribe al momento; el resto de cambios (ajustes, datos globales) se
 // agrupan como mucho cada ESPERA_ESCRITURA ms.
 const ESPERA_ESCRITURA = 3000
-// El almacén de Kunobi no acepta textos muy grandes: cada partida guardada ocupa unos 200 KB y con
-// dos ya no se escribía nada (y al volver solo quedaba el primer autoguardado). Así que en el
-// almacén se guarda solo la última partida escrita; las anteriores siguen en memoria mientras se juega.
-const PARTIDAS_EN_ALMACEN = 1
+// Cada partida guardada ocupa unos 210 KB, y un almacén de Kunobi no acepta escrituras de 400 KB.
+// Así que la página usa un almacén principal (ajustes, datos globales, logros) y un hueco por
+// partida: caben las tres escritas más recientemente. Las anteriores siguen en
+// memoria mientras se juega.
+const ALMACENES = [PARTIDA, 'pangea-partida-2', 'pangea-partida-3', 'pangea-partida-4']
 // Una partida guardada es saves/<carpeta>/<archivo>; saves/achivements (los logros) no lo es.
 const esPartida = k => /^saves\/[^/]+\/./.test(k)
 
@@ -66,72 +67,132 @@ function cargarGlue(fuente, audios) {
 }
 
 function useGuardado() {
-  const { text, setText } = useStoreText(PARTIDA, 'copia')
-  const estado = useStoreStatus(PARTIDA)
-  const abierto = estado.status === 'open'
-  const enAlmacen = abierto && estado.canEdit !== false
-  // datos: la copia en memoria que lee el juego. modificadas: claves que el juego cambió desde la
-  // última escritura en el almacén. ultimoTexto: el texto del almacén ya incorporado.
-  const m = useRef({ datos: new Map(), modificadas: new Set(), ultimoTexto: null, recientes: [], lecturas: 0, leyendo: 0, sucio: false, temporizador: null, ultima: 0 })
-  const escribir = useRef(setText)
-  escribir.current = setText
-  // El vaciado al desmontar usa el estado actual del almacén, no el del primer render.
+  // Un almacén principal (ajustes, datos globales, logros) y un hueco por partida guardada. Hooks
+  // en número fijo: ALMACENES no cambia nunca.
+  const almacenes = ALMACENES.map(nombre => ({ nombre, ...useStoreText(nombre, 'copia'), estado: useStoreStatus(nombre) }))
+  const principal = almacenes[0].estado
+  const abiertos = almacenes.map(a => a.estado.status === 'open')
+  const abierto = abiertos[0]
+  const enAlmacen = abiertos.every(Boolean) && almacenes.every(a => a.estado.canEdit !== false)
+  // datos: la copia en memoria que lee el juego. leidos[i]: lo último leído o escrito en el
+  // almacén i (texto y claves). hueco: en qué almacén está cada partida. modificadas: claves que el
+  // juego cambió desde la última escritura. recientes: partidas en el orden en que se escribieron.
+  const m = useRef({
+    datos: new Map(), leidos: ALMACENES.map(() => ({ texto: null, objeto: {} })), hueco: new Map(),
+    modificadas: new Set(), recientes: [], lecturas: ALMACENES.map(() => 0), leyendo: 0,
+    sucio: false, temporizador: null, ultima: 0,
+  })
+  const escribir = useRef(null)
+  escribir.current = almacenes.map(a => a.setText)
+  // El vaciado al desmontar usa el estado actual de los almacenes, no el del primer render.
   const enAlmacenRef = useRef(enAlmacen)
   enAlmacenRef.current = enAlmacen
-  const [leido, setLeido] = useState(false)
+  const [leidos, setLeidos] = useState(() => ALMACENES.map(() => false))
+  const marcarLeido = i => setLeidos(l => (l[i] ? l : l.map((v, j) => v || j === i)))
   // Si el almacén no llega a abrir, se juega igual con la partida en memoria.
   const [sinEsperar, setSinEsperar] = useState(false)
   useEffect(() => { const t = setTimeout(() => setSinEsperar(true), 8000); return () => clearTimeout(t) }, [])
 
-  // Cada vez que llega texto nuevo del almacén (al abrir, cuando termina de sincronizar o desde
-  // otro dispositivo) se incorpora a la copia en memoria. Lo que el juego cambió y aún no se ha
-  // escrito se conserva encima, así que nunca se pierde una partida por llegar tarde el texto.
-  useEffect(() => {
-    if (!abierto) return
+  // Rehace la copia en memoria con lo leído de todos los almacenes. Lo que el juego cambió y aún
+  // no se ha escrito, y las partidas de esta sesión, se conservan encima.
+  const combinar = () => {
     const st = m.current
-    if (text === st.ultimoTexto) return
-    anotar('llega', text)
-    const lectura = ++st.lecturas
-    let espera = null
-    st.leyendo++
-    descomprimir(text).finally(() => { st.leyendo-- }).then(t => {
-      if (lectura !== st.lecturas) return
-      let leidos = {}
-      try { leidos = t ? JSON.parse(t) : {} } catch (e) { console.error('Pangea: copia ilegible', e) }
-      const nuevos = new Map(Object.entries(leidos))
-      for (const k of st.modificadas) {
-        if (st.datos.has(k)) nuevos.set(k, st.datos.get(k))
-        else nuevos.delete(k)
+    const nuevos = new Map()
+    st.leidos.forEach((l, i) => {
+      for (const [k, v] of Object.entries(l.objeto)) {
+        nuevos.set(k, v)
+        if (esPartida(k)) st.hueco.set(k, i)
       }
-      // Las partidas de esta sesión que no caben en el almacén siguen disponibles en memoria.
-      for (const k of st.recientes) if (st.datos.has(k) && !nuevos.has(k)) nuevos.set(k, st.datos.get(k))
-      st.datos = nuevos
-      st.ultimoTexto = text
-      // Si quedan cambios propios encima de lo leído, el almacén necesita una escritura más.
-      if (st.modificadas.size) programar()
-      // Un almacén vacío puede ser solo que aún no ha llegado el texto: se espera un momento.
-      if (t) setLeido(true)
-      else espera = setTimeout(() => setLeido(true), 1500)
-    }).catch(e => { console.error('Pangea: no se pudo leer la copia', e); setLeido(true) })
-    return () => { if (espera) clearTimeout(espera) }
-  }, [abierto, text])
+    })
+    for (const k of st.modificadas) {
+      if (st.datos.has(k)) nuevos.set(k, st.datos.get(k))
+      else nuevos.delete(k)
+    }
+    for (const k of st.recientes) if (st.datos.has(k) && !nuevos.has(k)) nuevos.set(k, st.datos.get(k))
+    st.datos = nuevos
+  }
 
-  // Escribe la copia en el almacén, de forma síncrona. `forzar` (al cerrar la página) no espera a
-  // una lectura en curso: lo que el juego cambió queda escrito y lo leído se incorporará después.
+  // Cada vez que llega texto nuevo de un almacén (al abrir, al terminar de sincronizar o desde otro
+  // dispositivo) se incorpora a la copia en memoria.
+  const textos = almacenes.map(a => a.text)
+  useEffect(() => {
+    const st = m.current
+    const esperas = []
+    almacenes.forEach((a, i) => {
+      if (!abiertos[i] || a.text === st.leidos[i].texto) return
+      const text = a.text
+      anotar(`llega ${i}`, text)
+      const lectura = ++st.lecturas[i]
+      st.leyendo++
+      descomprimir(text).finally(() => { st.leyendo-- }).then(t => {
+        if (lectura !== st.lecturas[i]) return
+        let objeto = {}
+        try { objeto = t ? JSON.parse(t) : {} } catch (e) { console.error('Pangea: copia ilegible', a.nombre, e) }
+        st.leidos[i] = { texto: text, objeto }
+        combinar()
+        // Si quedan cambios propios encima de lo leído, el almacén necesita una escritura más.
+        if (st.modificadas.size) programar()
+        // Un almacén vacío puede ser solo que aún no ha llegado el texto: se espera un momento.
+        if (t) marcarLeido(i)
+        else esperas.push(setTimeout(() => marcarLeido(i), 1500))
+      }).catch(e => { console.error('Pangea: no se pudo leer', a.nombre, e); marcarLeido(i) })
+    })
+    return () => esperas.forEach(clearTimeout)
+  }, [...abiertos, ...textos])
+
+  // Qué va a cada almacén: en el principal todo lo que no es una partida; en los huecos, las
+  // partidas escritas más recientemente, cada una en su hueco de antes si lo tenía.
+  const reparto = () => {
+    const st = m.current
+    const objetos = ALMACENES.map(() => ({}))
+    const huecos = ALMACENES.length - 1
+    for (const [k, v] of st.datos) if (!esPartida(k)) objetos[0][k] = v
+    let quedan = st.recientes.filter(k => st.datos.has(k))
+    // Sin partidas nuevas en esta sesión se conservan las que vinieron del almacén.
+    for (const k of st.datos.keys()) if (esPartida(k) && !quedan.includes(k) && st.hueco.has(k)) quedan.unshift(k)
+    quedan = quedan.slice(-huecos)
+    const ocupados = new Set()
+    const sinHueco = []
+    for (const k of quedan) {
+      const h = st.hueco.get(k)
+      if (h > 0 && !ocupados.has(h)) { ocupados.add(h); objetos[h][k] = st.datos.get(k) }
+      else sinHueco.push(k)
+    }
+    for (const k of sinHueco) {
+      let h = 1
+      while (ocupados.has(h)) h++
+      ocupados.add(h)
+      objetos[h][k] = st.datos.get(k)
+      st.hueco.set(k, h)
+    }
+    return objetos
+  }
+
+  // Escribe en los almacenes que cambian, de forma síncrona. `forzar` (al cerrar la página) no
+  // espera a una lectura en curso.
   const volcar = (forzar = false) => {
     const st = m.current
     if (st.temporizador) { clearTimeout(st.temporizador); st.temporizador = null }
     if (!st.sucio || !enAlmacenRef.current) return
-    // Con una lectura en curso se espera a que termine, para escribir ya la copia combinada.
     if (st.leyendo && !forzar) { st.temporizador = setTimeout(() => volcar(), 200); return }
     st.sucio = false
     st.ultima = performance.now()
-    const texto = JSON.stringify(Object.fromEntries(copiaParaAlmacen(st)))
-    st.ultimoTexto = texto
-    try { escribir.current(texto); anotar(forzar ? 'escribe-al-cerrar' : 'escribe', texto) } catch (e) { st.sucio = true; anotar('error', texto, { error: String(e?.message ?? e) }); console.error('Pangea: no se pudo guardar', e); return }
-    // Con una lectura en curso (escritura forzada) los cambios propios siguen protegidos: al
-    // terminar la lectura se combinan encima y se programa otra escritura.
-    if (!st.leyendo) st.modificadas.clear()
+    reparto().forEach((objeto, i) => {
+      // Un almacén que aún no se ha leído no se pisa: su texto llegará y se combinará después.
+      if (st.leidos[i].texto === null) { st.sucio = true; return }
+      const texto = JSON.stringify(objeto)
+      if (texto === st.leidos[i].texto) return
+      try {
+        escribir.current[i](texto)
+        st.leidos[i] = { texto, objeto }
+        anotar(`${forzar ? 'escribe-al-cerrar' : 'escribe'} ${i}`, texto)
+      } catch (e) {
+        st.sucio = true
+        anotar(`error ${i}`, texto, { error: String(e?.message ?? e) })
+        console.error('Pangea: no se pudo guardar', ALMACENES[i], e)
+      }
+    })
+    if (!st.leyendo && !st.sucio) st.modificadas.clear()
   }
   const programar = (urgente = false) => {
     const st = m.current
@@ -143,7 +204,7 @@ function useGuardado() {
     }
     st.temporizador = setTimeout(() => volcar(), espera)
   }
-  // Lo cambiado antes de que el almacén abriera se escribe en cuanto abre.
+  // Lo cambiado antes de que los almacenes abrieran se escribe en cuanto abren.
   useEffect(() => { if (enAlmacen && m.current.sucio) programar(true) }, [enAlmacen])
   // Al ocultar o cerrar la página, y al desmontar, lo pendiente se escribe sin esperar.
   useEffect(() => {
@@ -159,18 +220,19 @@ function useGuardado() {
     if (esPartida(k)) {
       st.recientes = st.recientes.filter(r => r !== k)
       if (st.datos.has(k)) st.recientes.push(k)
+      else st.hueco.delete(k)
     }
     st.modificadas.add(k)
     programar(k.startsWith('saves/'))
   }
   const partidas = () => new Set([...m.current.datos.keys()].map(k => k.split('/')).filter(p => p[0] === 'saves' && p.length > 2).map(p => p[1])).size
   return {
-    // Con el almacén abierto se espera a haber leído la copia; sin almacén (por ejemplo en un
-    // enlace web) la partida vive solo en memoria.
-    listo: abierto ? leido : (sinEsperar || (estado.status !== 'opening' && estado.status !== undefined)),
-    estado: estado.status,
+    // Con los almacenes abiertos se espera a haberlos leído; sin almacén (por ejemplo en un enlace
+    // web) la partida vive solo en memoria.
+    listo: abierto ? leidos.every((l, i) => l || !abiertos[i]) : (sinEsperar || (principal.status !== 'opening' && principal.status !== undefined)),
+    estado: principal.status,
     enAlmacen,
-    motivo: estado.reason,
+    motivo: principal.reason,
     partidas,
     almacen: {
       leer: k => m.current.datos.get(k) ?? null,
@@ -179,16 +241,6 @@ function useGuardado() {
       claves: () => [...m.current.datos.keys()],
     },
   }
-}
-
-// La copia que va al almacén: todo menos las partidas guardadas antiguas. Se conservan las
-// PARTIDAS_EN_ALMACEN escritas más recientemente; si en esta sesión aún no se ha escrito ninguna,
-// las que vinieron del almacén.
-function copiaParaAlmacen(st) {
-  const recientes = st.recientes.filter(k => st.datos.has(k)).slice(-PARTIDAS_EN_ALMACEN)
-  if (!recientes.length) return st.datos
-  const quedan = new Set(recientes)
-  return new Map([...st.datos].filter(([k]) => !esPartida(k) || quedan.has(k)))
 }
 
 function useMedidor(activo, escribirMetricas) {
@@ -225,7 +277,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = '2026-12-07.7'
+const VERSION_MOTOR = '2026-12-07.8'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`

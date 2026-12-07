@@ -250,7 +250,9 @@ fn get_web_storage() -> Result<web_sys::Storage> {
 
 pub fn modify_conf(mut conf: Conf) -> Conf {
     conf.autosave_max_files = 1;
-    conf.manual_max_files = 1;
+    // In Kunobi each save gets its own LiveStore slot (three in `kunobi/Pangea.jsx`): one autosave
+    // and the last two manual saves.
+    conf.manual_max_files = if kunobi::available() { 2 } else { 1 };
     conf
 }
 
