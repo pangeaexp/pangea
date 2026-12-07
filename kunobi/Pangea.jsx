@@ -111,7 +111,9 @@ function useGuardado() {
     const texto = JSON.stringify(Object.fromEntries(st.datos))
     st.ultimoTexto = texto
     try { escribir.current(texto) } catch (e) { st.sucio = true; console.error('Pangea: no se pudo guardar', e); return }
-    st.modificadas.clear()
+    // Con una lectura en curso (escritura forzada) los cambios propios siguen protegidos: al
+    // terminar la lectura se combinan encima y se programa otra escritura.
+    if (!st.leyendo) st.modificadas.clear()
   }
   const programar = (urgente = false) => {
     const st = m.current
