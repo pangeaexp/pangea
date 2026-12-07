@@ -103,7 +103,7 @@ function useGuardado() {
   const m = useRef({
     datos: new Map(), leidos: ALMACENES.map(() => ({ texto: null, objeto: {} })), hueco: new Map(),
     modificadas: new Set(), recientes: [], lecturas: ALMACENES.map(() => 0), leyendo: 0,
-    sucio: false, temporizador: null, ultima: 0, esperas: ALMACENES.map(() => null),
+    sucio: false, temporizador: null, ultima: 0, bloqueados: new Set(), esperas: ALMACENES.map(() => null),
   })
   const escribir = useRef(null)
   escribir.current = almacenes.map(a => a.setText)
@@ -121,13 +121,22 @@ function useGuardado() {
   const combinar = () => {
     const st = m.current
     const nuevos = new Map()
+    st.bloqueados = new Set()
     st.leidos.forEach((l, i) => {
       // Los segundos trozos se unen al leer el primero.
       if (i > HUECOS) return
       for (const [k, v] of Object.entries(l.objeto)) {
         if (!esPartida(k)) { nuevos.set(k, v); continue }
         const entera = unirTrozos(v, st.leidos[i + HUECOS]?.objeto[k])
-        if (entera === null) { console.warn('Pangea: partida incompleta en el almacén', k); continue }
+        if (entera === null) {
+          // Los dos trozos aún no coinciden (por ejemplo, llega de otro dispositivo un trozo antes
+          // que el otro): se sigue usando la versión anterior y ese hueco no se escribe hasta que
+          // coincidan, para no borrar la partida del almacén.
+          console.warn('Pangea: partida incompleta en el almacén', k)
+          st.bloqueados.add(i)
+          if (st.datos.has(k)) { nuevos.set(k, st.datos.get(k)); st.hueco.set(k, i) }
+          continue
+        }
         nuevos.set(k, entera)
         st.hueco.set(k, i)
       }
@@ -180,16 +189,23 @@ function useGuardado() {
     // Sin partidas nuevas en esta sesión se conservan las que vinieron del almacén.
     for (const k of st.datos.keys()) if (esPartida(k) && !quedan.includes(k) && st.hueco.has(k)) quedan.unshift(k)
     quedan = quedan.slice(-huecos)
-    const ocupados = new Set()
+    // Un hueco con los trozos desparejados se deja como está en el almacén.
+    const ocupados = new Set(st.bloqueados)
+    for (const h of st.bloqueados) {
+      objetos[h] = st.leidos[h].objeto
+      objetos[h + HUECOS] = st.leidos[h + HUECOS].objeto
+    }
     const sinHueco = []
     for (const k of quedan) {
       const h = st.hueco.get(k)
+      if (st.bloqueados.has(h) && objetos[h][k] !== undefined) continue
       if (h > 0 && !ocupados.has(h)) { ocupados.add(h); ponerTrozos(objetos, h, k, st.datos.get(k)) }
       else sinHueco.push(k)
     }
     for (const k of sinHueco) {
       let h = 1
       while (ocupados.has(h)) h++
+      if (h > HUECOS) break // sin hueco libre: sigue solo en memoria
       ocupados.add(h)
       ponerTrozos(objetos, h, k, st.datos.get(k))
       st.hueco.set(k, h)
