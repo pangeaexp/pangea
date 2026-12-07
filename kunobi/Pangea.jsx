@@ -61,6 +61,9 @@ function useGuardado() {
   const m = useRef({ datos: null, sucio: false, temporizador: null, ultima: 0 })
   const escribir = useRef(setText)
   escribir.current = setText
+  // El vaciado al desmontar usa el estado actual del almacén, no el del primer render.
+  const enAlmacenRef = useRef(enAlmacen)
+  enAlmacenRef.current = enAlmacen
   const [listo, setListo] = useState(false)
   // Si el almacén tarda, se juega igual con la partida en memoria.
   const [sinEsperar, setSinEsperar] = useState(false)
@@ -80,10 +83,9 @@ function useGuardado() {
   const volcar = async () => {
     const st = m.current
     st.temporizador = null
-    if (!st.sucio || !st.datos) return
+    if (!st.sucio || !st.datos || !enAlmacenRef.current) return
     st.sucio = false
     st.ultima = performance.now()
-    if (!enAlmacen) return
     escribir.current(await comprimir(JSON.stringify(Object.fromEntries(st.datos))))
   }
   const programar = () => {
@@ -92,7 +94,9 @@ function useGuardado() {
     if (st.temporizador) return
     st.temporizador = setTimeout(() => { volcar().catch(() => {}) }, Math.max(0, st.ultima + ESPERA_ESCRITURA - performance.now()))
   }
-  useEffect(() => () => { const st = m.current; if (st.temporizador) { clearTimeout(st.temporizador); volcar().catch(() => {}) } }, [])
+  // Lo cambiado antes de que el almacén abriera se escribe en cuanto abre.
+  useEffect(() => { if (enAlmacen && m.current.sucio) programar() }, [enAlmacen])
+  useEffect(() => () => { const st = m.current; if (st.temporizador) clearTimeout(st.temporizador); if (st.sucio) volcar().catch(() => {}) }, [])
 
   // Sin LiveStore (por ejemplo en un enlace web) la partida vive solo en memoria.
   const datos = () => (m.current.datos ??= new Map())
