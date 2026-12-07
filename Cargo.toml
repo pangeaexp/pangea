@@ -1,10 +1,10 @@
 [package]
-name = "gaia-maker"
-version = "1.0.1"
+name = "pangea"
+version = "0.1.0"
 edition = "2024"
-authors = ["T. Okubo <t.okubo.rx78+devel@gmail.com>"]
+authors = ["T. Okubo <t.okubo.rx78+devel@gmail.com>", "Pangea Expedition"]
 license = "GPL-3.0"
-description = "Planet and terraforming simulation game"
+description = "Simulación de la Tierra en un recorrido de 750 millones de años, del Paleozoico a Pangea 2. Basado en Gaia Maker."
 
 [features]
 default = []
@@ -80,9 +80,9 @@ extended-description = ""
 section = "games"
 priority = "optional"
 assets = [
-    ["target/release/gaia-maker", "usr/games/", "755"],
-    ["assets.tar.gz", "usr/share/games/gaia-maker/assets.tar.gz", "644"],
-    ["gaia-maker.desktop", "usr/share/applications/", "644"],
-    ["icon.png", "usr/share/pixmaps/gaia-maker.png", "644"],
+    ["target/release/pangea", "usr/games/", "755"],
+    ["assets.tar.gz", "usr/share/games/pangea/assets.tar.gz", "644"],
+    ["pangea.desktop", "usr/share/applications/", "644"],
+    ["icon.png", "usr/share/pixmaps/pangea.png", "644"],
 ]
 features = ["deb"]

@@ -24,6 +24,8 @@ impl Plugin for TextAssetsPlugin {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize, EnumIter, AsRefStr)]
 pub enum Lang {
+    #[strum(serialize = "es")]
+    Spanish,
     #[strum(serialize = "en")]
     English,
     #[strum(serialize = "ja")]
@@ -33,6 +35,7 @@ pub enum Lang {
 impl Lang {
     pub fn name(&self) -> &'static str {
         match self {
+            Lang::Spanish => "Español",
             Lang::English => "English",
             Lang::Japanese => "日本語",
         }
@@ -70,7 +73,7 @@ macro_rules! t {
     }};
 }
 
-static LANG: AtomicCell<Lang> = AtomicCell::new(Lang::English);
+static LANG: AtomicCell<Lang> = AtomicCell::new(Lang::Spanish);
 static TRANSLATION_TEXTS: LazyLock<RwLock<HashMap<Lang, TranslationText>>> =
     LazyLock::new(|| RwLock::new(HashMap::default()));
 
@@ -87,6 +90,8 @@ pub struct TranslationText(HashMap<String, String>);
 
 #[derive(Debug, Resource, AssetCollection)]
 pub struct TranslationTexts {
+    #[asset(path = "text/es", collection)]
+    es: Vec<UntypedHandle>,
     #[asset(path = "text/en", collection)]
     en: Vec<UntypedHandle>,
     #[asset(path = "text/ja", collection)]
@@ -103,6 +108,7 @@ pub fn set_text_global(
     let mut random_name_list_map = HashMap::default();
 
     let langs = &[
+        (Lang::Spanish, &translation_texts.es),
         (Lang::English, &translation_texts.en),
         (Lang::Japanese, &translation_texts.ja),
     ];

@@ -1,0 +1,20 @@
+[habitability]
+ideal = "Ideal"
+adequate = "Adecuada"
+poor = "Escasa"
+hostile = "Hostil"
+
+[planet]
+custom = "Personalizado"
+continental = "Planeta continental"
+archipelago = "Planeta archipiélago"
+ice = "Planeta helado"
+desert = "Planeta desértico"
+barren = "Planeta yermo"
+
+[planet.desc]
+continental = "Un planeta con océano y continente. Aunque no tiene oxígeno, el océano facilita que se mantenga la vida. Es el cuerpo celeste más adecuado para la terraformación."
+archipelago = "Un planeta cubierto casi por completo de océanos, con muy poca tierra firme. Es un buen entorno para la vida, pero el hábitat para la vida terrestre será limitado."
+ice = "Un planeta cubierto de hielo. Por su baja temperatura no hay vida, pero si se consiguiera calentarlo se obtendría agua, imprescindible para la vida."
+desert = "Un planeta casi sin agua, con la superficie cubierta de desierto seco. Sin aportar agua, la vida no sería posible."
+barren = "Un planeta casi sin agua ni atmósfera, con la superficie cubierta solo de roca. Apenas contiene las sustancias necesarias para la vida."

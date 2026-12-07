@@ -2485,57 +2485,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gaia-maker"
-version = "1.0.1"
-dependencies = [
- "anyhow",
- "arrayvec",
- "base64 0.22.1",
- "bevy",
- "bevy_asset_loader",
- "bevy_asset_tar",
- "bevy_common_assets",
- "bevy_egui",
- "bevy_kira_audio",
- "byteorder",
- "bytes",
- "chrono",
- "clap",
- "compact_str",
- "crossbeam",
- "dirs",
- "egui_extras",
- "egui_plot",
- "flate2",
- "fnv",
- "getrandom 0.3.1",
- "image",
- "log",
- "noise",
- "num-derive",
- "num-traits",
- "ordered-float",
- "rand 0.9.0",
- "rayon",
- "regex",
- "rmp-serde",
- "ron",
- "sanitize-filename",
- "serde",
- "serde_json",
- "serde_repr",
- "serde_with",
- "smallvec",
- "strum",
- "tile-geom",
- "toml",
- "wasm-bindgen",
- "web-sys",
- "winit",
- "zstd",
-]
-
-[[package]]
 name = "gethostname"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3863,6 +3812,57 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "22ec719bbf3b2a81c109a4e20b1f129b5566b7dce654bc3872f6a05abf82b2c4"
 dependencies = [
  "ttf-parser",
+]
+
+[[package]]
+name = "pangea"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "arrayvec",
+ "base64 0.22.1",
+ "bevy",
+ "bevy_asset_loader",
+ "bevy_asset_tar",
+ "bevy_common_assets",
+ "bevy_egui",
+ "bevy_kira_audio",
+ "byteorder",
+ "bytes",
+ "chrono",
+ "clap",
+ "compact_str",
+ "crossbeam",
+ "dirs",
+ "egui_extras",
+ "egui_plot",
+ "flate2",
+ "fnv",
+ "getrandom 0.3.1",
+ "image",
+ "log",
+ "noise",
+ "num-derive",
+ "num-traits",
+ "ordered-float",
+ "rand 0.9.0",
+ "rayon",
+ "regex",
+ "rmp-serde",
+ "ron",
+ "sanitize-filename",
+ "serde",
+ "serde_json",
+ "serde_repr",
+ "serde_with",
+ "smallvec",
+ "strum",
+ "tile-geom",
+ "toml",
+ "wasm-bindgen",
+ "web-sys",
+ "winit",
+ "zstd",
 ]
 
 [[package]]
