@@ -1,0 +1,11 @@
+(
+    size: small,
+    cost: 4,
+    habitat: land,
+    growth_speed: 130,
+    temp: (6, 34),
+    settlement_effect: 0.9,
+    civ_prob: 0.30,
+    color: (0xd2, 0xa6, 0x79),
+    evolve_from: [("dimetrodon", 1.0)],
+)

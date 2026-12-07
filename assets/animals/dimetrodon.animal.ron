@@ -1,0 +1,10 @@
+(
+    size: large,
+    cost: 60,
+    habitat: land,
+    temp: (20, 36),
+    settlement_effect: 0.2,
+    civ_prob: 0.30,
+    color: (0xd0, 0x45, 0x2a),
+    evolve_from: [("ichthyostega", 1.0)],
+)
