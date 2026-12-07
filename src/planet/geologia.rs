@@ -227,8 +227,9 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     }
 }
 
-/// Aplica una extinción. Devuelve el porcentaje de casillas con animales que se han vaciado.
-fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion) -> u32 {
+/// Aplica una extinción. Devuelve el porcentaje de poblaciones de animales perdidas, o None si
+/// no había animales.
+fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion) -> Option<u32> {
     // Golpe directo a la vida
     let mut antes = 0u32;
     let mut perdidos = 0u32;
@@ -283,11 +284,7 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
         }
     }
 
-    if antes == 0 {
-        0
-    } else {
-        (perdidos as f32 / antes as f32 * 100.0).round() as u32
-    }
+    (antes > 0).then(|| (perdidos as f32 / antes as f32 * 100.0).round() as u32)
 }
 
 fn escalar_gas(planet: &mut Planet, kind: GasKind, factor: f32) {

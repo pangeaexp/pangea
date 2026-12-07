@@ -11,6 +11,7 @@ report-periodo = "Empieza el {$periodo}."
 report-era = "Empieza una era nueva: el {$era}."
 report-extincion-cerca = "Dentro de 2 millones de años llega la {$extincion}."
 report-extincion = "Ha llegado la {$extincion}. Ha desaparecido el {$perdidos} % de las poblaciones de animales."
+report-extincion-sin-animales = "Ha llegado la {$extincion}. Aún no había animales que perder, pero el clima ha cambiado."
 extincion-consejo = "Lo que sobrevive tendrá que volver a ocupar el planeta. Ayuda a la vida a recuperarse antes de la siguiente."
 
 [geologia.era]

@@ -227,7 +227,7 @@ fn toolbar_ui(
         let periodo = crate::planet::geologia::periodo(ma);
         ui.label(format!(
             "{} · {}",
-            crate::text::fecha_ma_corta(planet.cycles),
+            crate::text::fecha_ma_barra(planet.cycles),
             t!("geologia/periodo", periodo.id)
         ))
         .on_hover_text(&hover_text);

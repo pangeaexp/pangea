@@ -159,7 +159,8 @@ pub enum ReportContent {
     },
     EventExtincion {
         id: String,
-        perdidos: u32,
+        /// Porcentaje de poblaciones de animales perdidas; None si no había animales
+        perdidos: Option<u32>,
     },
 }
 

@@ -90,11 +90,7 @@ impl Report {
                 )
             }
             ReportContent::EventExtincion { id, perdidos } => {
-                let extincion = t!("geologia/extincion", id);
-                (
-                    Warn,
-                    t!("geologia/report-extincion"; extincion = extincion, perdidos = perdidos),
-                )
+                (Warn, texto_extincion(id, *perdidos))
             }
         }
     }
@@ -154,6 +150,19 @@ pub fn fecha_ma_corta(cycles: u64) -> String {
     format!("{}{} Ma", signo, decimal_es(ma.abs()))
 }
 
+/// Fecha en millones de años redondeada, para la barra superior: «−334 Ma».
+pub fn fecha_ma_barra(cycles: u64) -> String {
+    let ma = crate::planet::geologia::ma(cycles).round();
+    let signo = if ma < 0.0 {
+        "−"
+    } else if ma > 0.0 {
+        "+"
+    } else {
+        ""
+    };
+    format!("{}{} Ma", signo, ma.abs())
+}
+
 fn fecha_ma(ma: f64) -> String {
     if ma < -0.025 {
         t!("geologia/hace-ma"; ma = decimal_es(-ma))
@@ -195,17 +204,14 @@ pub fn capitulo(content: &ReportContent) -> (String, String) {
                 ),
             )
         }
-        ReportContent::EventExtincion { id, perdidos } => {
-            let extincion = t!("geologia/extincion", id);
-            (
-                extincion.clone(),
-                format!(
-                    "{}\n\n{}",
-                    t!("geologia/report-extincion"; extincion = extincion, perdidos = perdidos),
-                    t!("geologia/extincion-consejo")
-                ),
-            )
-        }
+        ReportContent::EventExtincion { id, perdidos } => (
+            mayuscula_inicial(&t!("geologia/extincion", id)),
+            format!(
+                "{}\n\n{}",
+                texto_extincion(id, *perdidos),
+                t!("geologia/extincion-consejo")
+            ),
+        ),
         other => {
             let report = crate::planet::Report {
                 cycles: 0,
@@ -213,5 +219,23 @@ pub fn capitulo(content: &ReportContent) -> (String, String) {
             };
             (String::new(), report.text().1)
         }
+    }
+}
+
+fn texto_extincion(id: &str, perdidos: Option<u32>) -> String {
+    let extincion = t!("geologia/extincion", id);
+    match perdidos {
+        Some(perdidos) => {
+            t!("geologia/report-extincion"; extincion = extincion, perdidos = perdidos)
+        }
+        None => t!("geologia/report-extincion-sin-animales"; extincion = extincion),
+    }
+}
+
+fn mayuscula_inicial(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(primera) => primera.to_uppercase().chain(c).collect(),
+        None => String::new(),
     }
 }
