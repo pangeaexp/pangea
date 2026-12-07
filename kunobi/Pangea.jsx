@@ -22,6 +22,21 @@ const PREFIJO = 'z1:'
 // Una partida guardada se escribe al momento; el resto de cambios (ajustes, datos globales) se
 // agrupan como mucho cada ESPERA_ESCRITURA ms.
 const ESPERA_ESCRITURA = 3000
+// El almacén de Kunobi no acepta textos muy grandes: cada partida guardada ocupa unos 200 KB y con
+// dos ya no se escribía nada (y al volver solo quedaba el primer autoguardado). Así que en el
+// almacén se guarda solo la última partida escrita; las anteriores siguen en memoria mientras se juega.
+const PARTIDAS_EN_ALMACEN = 1
+// Una partida guardada es saves/<carpeta>/<archivo>; saves/achivements (los logros) no lo es.
+const esPartida = k => /^saves\/[^/]+\/./.test(k)
+
+// Diario del guardado (se envía con las métricas) para ver qué llega de verdad al almacén.
+const diario = (globalThis.__pangeaDiario ??= [])
+function anotar(ev, texto, extra) {
+  let partidas = []
+  try { partidas = Object.keys(JSON.parse(texto || '{}')).filter(k => /^saves\/[^/]+\/./.test(k)).map(k => k.slice(6)) } catch {}
+  diario.push({ t: new Date().toISOString().slice(11, 19), ev, n: (texto || '').length, partidas, ...extra })
+  if (diario.length > 40) diario.splice(0, diario.length - 40)
+}
 
 async function descomprimir(s) {
   if (typeof s !== 'string' || !s) return ''
@@ -57,7 +72,7 @@ function useGuardado() {
   const enAlmacen = abierto && estado.canEdit !== false
   // datos: la copia en memoria que lee el juego. modificadas: claves que el juego cambió desde la
   // última escritura en el almacén. ultimoTexto: el texto del almacén ya incorporado.
-  const m = useRef({ datos: new Map(), modificadas: new Set(), ultimoTexto: null, lecturas: 0, leyendo: 0, sucio: false, temporizador: null, ultima: 0 })
+  const m = useRef({ datos: new Map(), modificadas: new Set(), ultimoTexto: null, recientes: [], lecturas: 0, leyendo: 0, sucio: false, temporizador: null, ultima: 0 })
   const escribir = useRef(setText)
   escribir.current = setText
   // El vaciado al desmontar usa el estado actual del almacén, no el del primer render.
@@ -75,6 +90,7 @@ function useGuardado() {
     if (!abierto) return
     const st = m.current
     if (text === st.ultimoTexto) return
+    anotar('llega', text)
     const lectura = ++st.lecturas
     let espera = null
     st.leyendo++
@@ -87,6 +103,8 @@ function useGuardado() {
         if (st.datos.has(k)) nuevos.set(k, st.datos.get(k))
         else nuevos.delete(k)
       }
+      // Las partidas de esta sesión que no caben en el almacén siguen disponibles en memoria.
+      for (const k of st.recientes) if (st.datos.has(k) && !nuevos.has(k)) nuevos.set(k, st.datos.get(k))
       st.datos = nuevos
       st.ultimoTexto = text
       // Si quedan cambios propios encima de lo leído, el almacén necesita una escritura más.
@@ -108,9 +126,9 @@ function useGuardado() {
     if (st.leyendo && !forzar) { st.temporizador = setTimeout(() => volcar(), 200); return }
     st.sucio = false
     st.ultima = performance.now()
-    const texto = JSON.stringify(Object.fromEntries(st.datos))
+    const texto = JSON.stringify(Object.fromEntries(copiaParaAlmacen(st)))
     st.ultimoTexto = texto
-    try { escribir.current(texto) } catch (e) { st.sucio = true; console.error('Pangea: no se pudo guardar', e); return }
+    try { escribir.current(texto); anotar(forzar ? 'escribe-al-cerrar' : 'escribe', texto) } catch (e) { st.sucio = true; anotar('error', texto, { error: String(e?.message ?? e) }); console.error('Pangea: no se pudo guardar', e); return }
     // Con una lectura en curso (escritura forzada) los cambios propios siguen protegidos: al
     // terminar la lectura se combinan encima y se programa otra escritura.
     if (!st.leyendo) st.modificadas.clear()
@@ -136,7 +154,15 @@ function useGuardado() {
     return () => { document.removeEventListener('visibilitychange', oculta); window.removeEventListener('pagehide', ya); ya() }
   }, [])
 
-  const cambiar = k => { m.current.modificadas.add(k); programar(k.startsWith('saves/')) }
+  const cambiar = k => {
+    const st = m.current
+    if (esPartida(k)) {
+      st.recientes = st.recientes.filter(r => r !== k)
+      if (st.datos.has(k)) st.recientes.push(k)
+    }
+    st.modificadas.add(k)
+    programar(k.startsWith('saves/'))
+  }
   const partidas = () => new Set([...m.current.datos.keys()].map(k => k.split('/')).filter(p => p[0] === 'saves' && p.length > 2).map(p => p[1])).size
   return {
     // Con el almacén abierto se espera a haber leído la copia; sin almacén (por ejemplo en un
@@ -153,6 +179,16 @@ function useGuardado() {
       claves: () => [...m.current.datos.keys()],
     },
   }
+}
+
+// La copia que va al almacén: todo menos las partidas guardadas antiguas. Se conservan las
+// PARTIDAS_EN_ALMACEN escritas más recientemente; si en esta sesión aún no se ha escrito ninguna,
+// las que vinieron del almacén.
+function copiaParaAlmacen(st) {
+  const recientes = st.recientes.filter(k => st.datos.has(k)).slice(-PARTIDAS_EN_ALMACEN)
+  if (!recientes.length) return st.datos
+  const quedan = new Set(recientes)
+  return new Map([...st.datos].filter(([k]) => !esPartida(k) || quedan.has(k)))
 }
 
 function useMedidor(activo, escribirMetricas) {
@@ -173,8 +209,8 @@ function useMedidor(activo, escribirMetricas) {
     }
     id = requestAnimationFrame(paso)
     const intervalo = setInterval(() => {
-      try { escribirMetricas(JSON.stringify({ fecha: new Date().toISOString(), fps: muestras, agente: navigator.userAgent })) } catch {}
-    }, 10000)
+      try { escribirMetricas(JSON.stringify({ fecha: new Date().toISOString(), fps: muestras, agente: navigator.userAgent, version: VERSION_MOTOR, guardado: diario })) } catch {}
+    }, 5000)
     return () => { vivo = false; cancelAnimationFrame(id); clearInterval(intervalo) }
   }, [activo])
   return fps
@@ -189,7 +225,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = '2026-12-07.4'
+const VERSION_MOTOR = '2026-12-07.7'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`
