@@ -261,18 +261,20 @@ pub fn window_open() {
     set_element_display("start-screen", "none");
 }
 
-pub fn window_close() {
+/// Returns whether the app should exit. In Kunobi it must not: Bevy cannot start again in the
+/// same page, so the page only pauses the game and shows it again with "Continuar".
+pub fn window_close() -> bool {
     if kunobi::available() {
         kunobi::exit();
-        return;
+        return false;
     }
-    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
-        return;
-    };
-    let Some(location) = document.location() else {
-        return;
-    };
-    let _ = location.reload();
+    if let Some(location) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.location())
+    {
+        let _ = location.reload();
+    }
+    true
 }
 
 fn set_element_display(id: &str, value: &str) {
