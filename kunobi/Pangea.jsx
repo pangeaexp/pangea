@@ -58,35 +58,64 @@ function useGuardado() {
   const estado = useStoreStatus(PARTIDA)
   const abierto = estado.status === 'open'
   const enAlmacen = abierto && estado.canEdit !== false
-  const m = useRef({ datos: null, sucio: false, temporizador: null, ultima: 0 })
+  // datos: la copia en memoria que lee el juego. modificadas: claves que el juego cambió desde la
+  // última escritura en el almacén. ultimoTexto: el texto del almacén ya incorporado.
+  const m = useRef({ datos: new Map(), modificadas: new Set(), ultimoTexto: null, lecturas: 0, leyendo: 0, sucio: false, temporizador: null, ultima: 0 })
   const escribir = useRef(setText)
   escribir.current = setText
   // El vaciado al desmontar usa el estado actual del almacén, no el del primer render.
   const enAlmacenRef = useRef(enAlmacen)
   enAlmacenRef.current = enAlmacen
-  const [listo, setListo] = useState(false)
-  // Si el almacén tarda, se juega igual con la partida en memoria.
+  const [leido, setLeido] = useState(false)
+  // Si el almacén no llega a abrir, se juega igual con la partida en memoria.
   const [sinEsperar, setSinEsperar] = useState(false)
-  useEffect(() => { const t = setTimeout(() => setSinEsperar(true), 4000); return () => clearTimeout(t) }, [])
+  useEffect(() => { const t = setTimeout(() => setSinEsperar(true), 8000); return () => clearTimeout(t) }, [])
 
+  // Cada vez que llega texto nuevo del almacén (al abrir, cuando termina de sincronizar o desde
+  // otro dispositivo) se incorpora a la copia en memoria. Lo que el juego cambió y aún no se ha
+  // escrito se conserva encima, así que nunca se pierde una partida por llegar tarde el texto.
   useEffect(() => {
-    if (!abierto || m.current.datos) return
-    let vivo = true
-    descomprimir(text).then(t => {
-      if (!vivo || m.current.datos) return
-      try { m.current.datos = new Map(Object.entries(t ? JSON.parse(t) : {})) } catch { m.current.datos = new Map() }
-      setListo(true)
-    })
-    return () => { vivo = false }
+    if (!abierto) return
+    const st = m.current
+    if (text === st.ultimoTexto) return
+    const lectura = ++st.lecturas
+    let espera = null
+    st.leyendo++
+    descomprimir(text).finally(() => { st.leyendo-- }).then(t => {
+      if (lectura !== st.lecturas) return
+      let leidos = {}
+      try { leidos = t ? JSON.parse(t) : {} } catch (e) { console.error('Pangea: copia ilegible', e) }
+      const nuevos = new Map(Object.entries(leidos))
+      for (const k of st.modificadas) {
+        if (st.datos.has(k)) nuevos.set(k, st.datos.get(k))
+        else nuevos.delete(k)
+      }
+      st.datos = nuevos
+      st.ultimoTexto = text
+      // Si quedan cambios propios encima de lo leído, el almacén necesita una escritura más.
+      if (st.modificadas.size) programar()
+      // Un almacén vacío puede ser solo que aún no ha llegado el texto: se espera un momento.
+      if (t) setLeido(true)
+      else espera = setTimeout(() => setLeido(true), 1500)
+    }).catch(e => { console.error('Pangea: no se pudo leer la copia', e); setLeido(true) })
+    return () => { if (espera) clearTimeout(espera) }
   }, [abierto, text])
 
   const volcar = async () => {
     const st = m.current
     st.temporizador = null
-    if (!st.sucio || !st.datos || !enAlmacenRef.current) return
+    if (!st.sucio || !enAlmacenRef.current) return
+    // Con una lectura en curso se espera a que termine, para escribir ya la copia combinada.
+    if (st.leyendo) { st.temporizador = setTimeout(() => { volcar().catch(() => {}) }, 200); return }
     st.sucio = false
     st.ultima = performance.now()
-    escribir.current(await comprimir(JSON.stringify(Object.fromEntries(st.datos))))
+    // Las claves enviadas siguen protegidas hasta que la escritura sale; después solo se
+    // desmarcan las que no han vuelto a cambiar entretanto.
+    const enviadas = new Map([...st.modificadas].map(k => [k, st.datos.get(k)]))
+    const comprimido = await comprimir(JSON.stringify(Object.fromEntries(st.datos)))
+    st.ultimoTexto = comprimido
+    escribir.current(comprimido)
+    for (const [k, v] of enviadas) if (st.datos.get(k) === v) st.modificadas.delete(k)
   }
   const programar = () => {
     const st = m.current
@@ -98,18 +127,21 @@ function useGuardado() {
   useEffect(() => { if (enAlmacen && m.current.sucio) programar() }, [enAlmacen])
   useEffect(() => () => { const st = m.current; if (st.temporizador) clearTimeout(st.temporizador); if (st.sucio) volcar().catch(() => {}) }, [])
 
-  // Sin LiveStore (por ejemplo en un enlace web) la partida vive solo en memoria.
-  const datos = () => (m.current.datos ??= new Map())
+  const cambiar = k => { m.current.modificadas.add(k); programar() }
+  const partidas = () => new Set([...m.current.datos.keys()].filter(k => k.startsWith('saves/')).map(k => k.split('/')[1])).size
   return {
-    listo: listo || sinEsperar || (estado.status !== 'opening' && !abierto),
+    // Con el almacén abierto se espera a haber leído la copia; sin almacén (por ejemplo en un
+    // enlace web) la partida vive solo en memoria.
+    listo: abierto ? leido : (sinEsperar || (estado.status !== 'opening' && estado.status !== undefined)),
     estado: estado.status,
     enAlmacen,
     motivo: estado.reason,
+    partidas,
     almacen: {
-      leer: k => datos().get(k) ?? null,
-      escribir: (k, v) => { datos().set(k, String(v)); programar() },
-      borrar: k => { datos().delete(k); programar() },
-      claves: () => [...datos().keys()],
+      leer: k => m.current.datos.get(k) ?? null,
+      escribir: (k, v) => { m.current.datos.set(k, String(v)); cambiar(k) },
+      borrar: k => { m.current.datos.delete(k); cambiar(k) },
+      claves: () => [...m.current.datos.keys()],
     },
   }
 }
@@ -241,7 +273,7 @@ export function Pangea({ glue, wasm, recursos }) {
         )}
       </div>
       <p style={{ fontSize: 13, textAlign: 'center' }}>
-        {guardado.enAlmacen ? 'La partida se guarda en este espacio.' : `En este visor la partida no se guarda al cerrar (${guardado.motivo || guardado.estado}).`}
+        {guardado.enAlmacen ? `La partida se guarda en este espacio${guardado.listo ? ` (partidas guardadas: ${guardado.partidas()})` : ''}.` : `En este visor la partida no se guarda al cerrar (${guardado.motivo || guardado.estado}).`}
         {' '}
         <button type="button" onClick={() => setVerFps(v => !v)} style={{ fontSize: 12, background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer', color: 'inherit' }}>
           {verFps ? 'Ocultar fps' : 'Ver fps'}
