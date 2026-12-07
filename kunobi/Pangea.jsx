@@ -22,11 +22,35 @@ const PREFIJO = 'z1:'
 // Una partida guardada se escribe al momento; el resto de cambios (ajustes, datos globales) se
 // agrupan como mucho cada ESPERA_ESCRITURA ms.
 const ESPERA_ESCRITURA = 3000
-// Cada partida guardada ocupa unos 210 KB, y un almacén de Kunobi no acepta escrituras de 400 KB.
-// Así que la página usa un almacén principal (ajustes, datos globales, logros) y un hueco por
-// partida: caben las tres escritas más recientemente. Las anteriores siguen en
-// memoria mientras se juega.
-const ALMACENES = [PARTIDA, 'pangea-partida-2', 'pangea-partida-3', 'pangea-partida-4']
+// Un campo de texto de un almacén de Kunobi admite como mucho 256 KiB, y una partida guardada
+// ocupa entre 210 y 240 KB (crece con las estructuras). Así que la página usa un almacén principal
+// (ajustes, datos globales, logros) y tres huecos de partida; cada partida se parte en dos trozos:
+// el primero va al almacén del hueco (pangea-partida-2..4) y el segundo a su pareja
+// (pangea-partida-5..7). Caben las tres partidas escritas más recientemente; las anteriores
+// siguen en memoria mientras se juega.
+const ALMACENES = [PARTIDA, 'pangea-partida-2', 'pangea-partida-3', 'pangea-partida-4', 'pangea-partida-5', 'pangea-partida-6', 'pangea-partida-7']
+const HUECOS = 3
+
+// Cada trozo lleva delante una marca de la partida entera («marca|»): si los dos trozos no son de
+// la misma escritura, la partida no se carga. Una partida sin marca es de antes de partirlas.
+function marca(v) {
+  let h = 2166136261
+  for (let i = 0; i < v.length; i += 61) h = Math.imul(h ^ v.charCodeAt(i), 16777619)
+  return `${v.length.toString(36)}.${(h >>> 0).toString(36)}`
+}
+function ponerTrozos(objetos, h, k, v) {
+  const m = marca(v), mitad = Math.ceil(v.length / 2)
+  objetos[h][k] = `${m}|${v.slice(0, mitad)}`
+  objetos[h + HUECOS][k] = `${m}|${v.slice(mitad)}`
+}
+function unirTrozos(a, b) {
+  const i = a.indexOf('|')
+  if (i < 0) return a
+  if (typeof b !== 'string' || b.slice(0, b.indexOf('|')) !== a.slice(0, i)) return null
+  const v = a.slice(i + 1) + b.slice(i + 1)
+  return marca(v) === a.slice(0, i) ? v : null
+}
+
 // Una partida guardada es saves/<carpeta>/<archivo>; saves/achivements (los logros) no lo es.
 const esPartida = k => /^saves\/[^/]+\/./.test(k)
 
@@ -98,9 +122,14 @@ function useGuardado() {
     const st = m.current
     const nuevos = new Map()
     st.leidos.forEach((l, i) => {
+      // Los segundos trozos se unen al leer el primero.
+      if (i > HUECOS) return
       for (const [k, v] of Object.entries(l.objeto)) {
-        nuevos.set(k, v)
-        if (esPartida(k)) st.hueco.set(k, i)
+        if (!esPartida(k)) { nuevos.set(k, v); continue }
+        const entera = unirTrozos(v, st.leidos[i + HUECOS]?.objeto[k])
+        if (entera === null) { console.warn('Pangea: partida incompleta en el almacén', k); continue }
+        nuevos.set(k, entera)
+        st.hueco.set(k, i)
       }
     })
     for (const k of st.modificadas) {
@@ -145,7 +174,7 @@ function useGuardado() {
   const reparto = () => {
     const st = m.current
     const objetos = ALMACENES.map(() => ({}))
-    const huecos = ALMACENES.length - 1
+    const huecos = HUECOS
     for (const [k, v] of st.datos) if (!esPartida(k)) objetos[0][k] = v
     let quedan = st.recientes.filter(k => st.datos.has(k))
     // Sin partidas nuevas en esta sesión se conservan las que vinieron del almacén.
@@ -155,14 +184,14 @@ function useGuardado() {
     const sinHueco = []
     for (const k of quedan) {
       const h = st.hueco.get(k)
-      if (h > 0 && !ocupados.has(h)) { ocupados.add(h); objetos[h][k] = st.datos.get(k) }
+      if (h > 0 && !ocupados.has(h)) { ocupados.add(h); ponerTrozos(objetos, h, k, st.datos.get(k)) }
       else sinHueco.push(k)
     }
     for (const k of sinHueco) {
       let h = 1
       while (ocupados.has(h)) h++
       ocupados.add(h)
-      objetos[h][k] = st.datos.get(k)
+      ponerTrozos(objetos, h, k, st.datos.get(k))
       st.hueco.set(k, h)
     }
     return objetos
@@ -279,7 +308,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = '2026-12-07.8'
+const VERSION_MOTOR = '2026-12-07.9'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`
