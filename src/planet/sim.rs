@@ -96,7 +96,8 @@ impl Sim {
         let mut vapor = Array2d::new(size.0, size.1, 0.0);
 
         for p in map_iter_idx {
-            atemp[p] = planet.map[p].temp;
+            // Pangea: el calentamiento por CO₂ humano se suma aparte (ver `antropoceno`).
+            atemp[p] = planet.map[p].temp - planet.carbono_humano.calentamiento_co2();
             vapor[p] = planet.map[p].vapor;
         }
 

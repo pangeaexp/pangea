@@ -244,18 +244,25 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     }
     let temp = (planet.stat.average_air_temp - KELVIN_CELSIUS) as f64;
 
-    // Termostato de las rocas (CO₂)
-    let co2 = planet.atmo.partial_pressure(GasKind::CarbonDioxide) as f64;
+    // Termostato de las rocas (CO₂). El CO₂ de los fósiles quemados lo retiran sus propios
+    // sumideros (`antropoceno`), así que aquí solo cuenta el natural.
+    let masa_total = planet.atmo.mass(GasKind::CarbonDioxide) as f64;
+    let humano = (planet.carbono_humano.exceso() as f64).min(masa_total * 0.9);
+    let masa = masa_total - humano;
+    let co2 = if masa_total > 0.0 {
+        planet.atmo.partial_pressure(GasKind::CarbonDioxide) as f64 * masa / masa_total
+    } else {
+        0.0
+    };
     let co2_ref = r.co2 * 1e-6 * atm;
     if co2 > 0.0 {
         let meteorizacion =
             (co2 / co2_ref).sqrt() * (METEORIZACION_POR_GRADO * (temp - r.temp)).exp();
-        let masa = planet.atmo.mass(GasKind::CarbonDioxide) as f64;
         let masa_ref = masa * co2_ref / co2;
         let cambio = (VELOCIDAD * dt * (1.0 - meteorizacion)).clamp(-0.5, 0.5) * masa_ref;
         planet.atmo.set_mass(
             GasKind::CarbonDioxide,
-            (masa + cambio).max(masa * 0.1) as f32,
+            ((masa + cambio).max(masa * 0.1) + humano) as f32,
         );
     }
 

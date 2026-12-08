@@ -32,8 +32,14 @@ pub const MA_HOLOCENO: f64 = -0.0117;
 pub const CICLOS_ESTABILIDAD: usize = 20;
 /// Oscilación máxima de la temperatura media [K] en esos ciclos para que el clima sea estable.
 pub const OSCILACION_MAXIMA: f32 = 1.5;
-/// Distancia [casillas] a la que un asentamiento encuentra bosques o carbón.
+/// Distancia [casillas, unos 300 km cada una] a la que un asentamiento encuentra bosques.
 const DISTANCIA_RECURSOS: i32 = 2;
+/// Distancia a la que encuentra carbón, unos 4.000 km. En la historia real la industria empezó
+/// junto al carbón (Gran Bretaña), adonde los humanos habían llegado decenas de miles de años
+/// antes; en el juego los asentamientos apenas se alejan de donde aparecen, así que el carbón
+/// cuenta si está al alcance del comercio de la Edad del Hierro (rutas marítimas y caravanas de
+/// miles de kilómetros). Sin esto, en dos de cada cinco partidas la industria no llegaba nunca.
+const DISTANCIA_CARBON: i32 = 14;
 /// Años de retroceso, por año de declive, de un asentamiento que decae.
 const RETROCESO: f32 = 0.5;
 /// Años de retroceso acumulados con los que un asentamiento pierde su edad.
@@ -80,9 +86,9 @@ pub fn clima_estable(planet: &Planet, temperaturas: &VecDeque<f32>) -> bool {
     max - min <= OSCILACION_MAXIMA
 }
 
-fn cerca(planet: &Planet, sim: &Sim, p: Coords, f: impl Fn(&Tile) -> bool) -> bool {
-    for dy in -DISTANCIA_RECURSOS..=DISTANCIA_RECURSOS {
-        for dx in -DISTANCIA_RECURSOS..=DISTANCIA_RECURSOS {
+fn cerca(planet: &Planet, sim: &Sim, p: Coords, d: i32, f: impl Fn(&Tile) -> bool) -> bool {
+    for dy in -d..=d {
+        for dx in -d..=d {
             if let Some(q) = sim.convert_p_cyclic(p + Coords::new(dx, dy))
                 && f(&planet.map[q])
             {
@@ -96,13 +102,13 @@ fn cerca(planet: &Planet, sim: &Sim, p: Coords, f: impl Fn(&Tile) -> bool) -> bo
 pub fn se_cumple(c: Condicion, planet: &Planet, sim: &Sim, p: Coords, params: &Params) -> bool {
     match c {
         Condicion::ClimaEstable => clima_estable(planet, &planet.temperaturas_recientes),
-        Condicion::Bosques => cerca(planet, sim, p, |t| {
+        Condicion::Bosques => cerca(planet, sim, p, DISTANCIA_RECURSOS, |t| {
             matches!(
                 t.biome,
                 Biome::BorealForest | Biome::TemperateForest | Biome::TropicalRainforest
             )
         }),
-        Condicion::Carbon => cerca(planet, sim, p, |t| {
+        Condicion::Carbon => cerca(planet, sim, p, DISTANCIA_CARBON, |t| {
             t.biome.is_land() && t.buried_carbon > params.sim.buried_carbon_energy_threshold
         }),
         Condicion::Ninguna => true,

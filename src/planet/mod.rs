@@ -1,6 +1,7 @@
 mod achivement;
 mod action;
 mod animal;
+pub mod antropoceno;
 mod atmo;
 mod biome;
 mod buildings;
@@ -155,6 +156,9 @@ pub struct Planet {
     /// partida para que cargarla no reinicie la cuenta de estabilidad del clima.
     #[serde(default)]
     pub temperaturas_recientes: std::collections::VecDeque<f32>,
+    /// CO₂ de la civilización, sus sumideros y el calentamiento (ver `antropoceno`).
+    #[serde(default)]
+    pub carbono_humano: antropoceno::CarbonoHumano,
 }
 
 impl Planet {
@@ -179,6 +183,7 @@ impl Planet {
         self::biome::sim_biome(self, sim, params);
         self::animal::sim_animal(self, sim, params);
         self::civ::sim_civs(self, sim, params);
+        self::antropoceno::advance(self, params);
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
         self::edades::registrar_temperatura(self);
