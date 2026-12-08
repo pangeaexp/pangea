@@ -131,9 +131,9 @@ fn cursor_action(
                 if planet.guardian_actuar(accion, p, &mut sim, &params) {
                     update_draw.update();
                     se_player.play(match accion {
-                        guardian::AccionGuardian::Refugio => "build",
-                        guardian::AccionGuardian::Dispersion => "spawn-animal",
-                        guardian::AccionGuardian::Alivio => "aerosol-injection",
+                        guardian::AccionGuardian::Arrecife => "spawn-animal",
+                        guardian::AccionGuardian::Turbera => "build",
+                        guardian::AccionGuardian::Bosque => "build",
                     });
                 }
             }

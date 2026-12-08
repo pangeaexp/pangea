@@ -167,6 +167,10 @@ pub enum ReportContent {
         id: AnimalId,
         nombre: String,
     },
+    EventLinajeExtinto {
+        animal: AnimalId,
+    },
+    EventSinCivilizacion {},
 }
 
 impl ReportContent {

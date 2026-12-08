@@ -1,12 +1,12 @@
 [guardian]
 titulo = "Guardián de la vida"
-energia = "Energía del guardián. Se recarga sola ({$por_ciclo} por ciclo) y se gasta en refugios, dispersión y alivio climático."
-refugio = "Refugio"
-dispersion = "Dispersión"
-alivio = "Alivio climático"
-refugios-activos = "Refugios activos: {$n} de {$max}."
+energia = "Energía del guardián. Se recarga sola ({$por_ciclo} por ciclo) y sirve para reforzar mecanismos naturales que ya existen: arrecifes, turberas y bosques."
+arrecife = "Reforzar un arrecife"
+turbera = "Reforzar una turbera"
+bosque = "Reforzar un bosque"
+refugios-activos = "Zonas reforzadas: {$n} de {$max}. Cada una dura 300 ciclos."
 
 [guardian.ayuda]
-refugio = "Protege una zona de 5×5 casillas durante 300 ciclos. Si llega una extinción, allí el golpe será cinco veces menor. Crea los refugios cuando veas el aviso de una extinción."
-dispersion = "Pulsa en una casilla con animales: se extienden hasta a 6 casillas cercanas donde pueden vivir. Sirve para cruzar un puente de tierra o recolonizar tras una extinción."
-alivio = "Pulsa en cualquier casilla del mapa. Empuja el clima de todo el planeta hacia el templado: si hace calor baja el CO₂, si hace frío lo sube, y limpia buena parte de los aerosoles."
+arrecife = "Pulsa en un mar cálido (más de 18 °C) y fértil, donde la vida ya ha formado un arrecife. En una zona de 5×5 casillas el mar se vuelve más fértil, se retira CO₂ en carbonatos y, si llega una extinción, la vida resiste mejor (pierde la mitad)."
+turbera = "Pulsa en tierra húmeda (más de 1.000 mm de lluvia) con plantas. En una zona de 5×5 casillas parte de las plantas queda enterrada como carbono, como el carbón del Carbonífero: las plantas vuelven a crecer tomando CO₂ y soltando oxígeno."
+bosque = "Pulsa en un bosque. En una zona de 5×5 casillas el suelo se vuelve más fértil y, si llega una extinción, sirve de refugio (la vida pierde la mitad)."

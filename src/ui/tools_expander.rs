@@ -12,8 +12,15 @@ pub fn tools_expander(
     textures: Res<UiTextures>,
     planet: Option<Res<crate::planet::Planet>>,
 ) {
-    // Pangea: en La Tierra no hay edificios espaciales nuevos; el guardián los sustituye.
-    let edificios = !planet.is_some_and(|p| crate::planet::guardian::activo(&p));
+    // Pangea: en La Tierra no hay edificios espaciales, ni animales creados por el jugador, ni
+    // controles de la naturaleza: el guardián solo refuerza mecanismos naturales.
+    if planet.is_some_and(|p| crate::planet::guardian::activo(&p)) {
+        wos.space_building = false;
+        wos.animals = false;
+        wos.control = false;
+        occupied_screen_space.tools_expander_width = 0.0;
+        return;
+    }
     let ctx = egui_ctxs.ctx_mut();
     let rect = egui::Window::new("tools-expander")
         .anchor(
@@ -24,14 +31,13 @@ pub fn tools_expander(
         .resizable(false)
         .title_bar(false)
         .show(ctx, |ui| {
-            if edificios
-                && ui
-                    .add(
-                        egui::ImageButton::new(textures.get("ui/icon-space-buildings"))
-                            .selected(wos.space_building),
-                    )
-                    .on_hover_text(t!("space-buildings"))
-                    .clicked()
+            if ui
+                .add(
+                    egui::ImageButton::new(textures.get("ui/icon-space-buildings"))
+                        .selected(wos.space_building),
+                )
+                .on_hover_text(t!("space-buildings"))
+                .clicked()
             {
                 wos.space_building = !wos.space_building;
                 wos.animals = false;

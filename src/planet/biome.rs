@@ -44,6 +44,8 @@ pub fn sim_biome(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         &params.sim.nitrogen_fertility_table,
         planet.atmo.partial_pressure(GasKind::Nitrogen),
     );
+    // En La Tierra, la tierra firme no tiene suelo antes de las plantas ni pasa del tope sin bosques.
+    let tope_tierra = super::naturaleza::tope_fertilidad_tierra(planet);
     let par_iter = sim.fertility_value_and_effect.par_iter_mut().enumerate();
     par_iter.for_each(|(i, (new_value, effect))| {
         let p = Coords::from_index_size(i, size);
@@ -51,7 +53,12 @@ pub fn sim_biome(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             linear_interpolation(&params.sim.temperature_fertility_table, planet.map[p].temp);
         let rainfall_factor =
             linear_interpolation(&params.sim.humidity_fertility_table, sim.humidity[p]);
-        let max_fertility = 100.0 * temp_factor * rainfall_factor * nitrogen_factor;
+        let mut max_fertility = 100.0 * temp_factor * rainfall_factor * nitrogen_factor;
+        if let Some(tope) = tope_tierra
+            && planet.map[p].biome.is_land()
+        {
+            max_fertility = max_fertility.min(tope);
+        }
 
         let fertility = planet.map[p].fertility;
         let diff = max_fertility - fertility;

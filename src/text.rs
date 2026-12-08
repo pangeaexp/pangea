@@ -89,6 +89,13 @@ impl Report {
             ReportContent::EventLleganHumanos { nombre, .. } => {
                 (Notice, t!("geologia/report-humanos"; civ = nombre))
             }
+            ReportContent::EventSinCivilizacion {} => {
+                (Warn, t!("geologia/report-sin-civilizacion"))
+            }
+            ReportContent::EventLinajeExtinto { animal } => (
+                Notice,
+                t!("geologia/report-linaje-extinto"; animal = t!("animal", animal)),
+            ),
         }
     }
 }
