@@ -113,6 +113,8 @@ fn process_each_animal(
     }
 
     // Evolution
+    // Pangea: en La Tierra cada especie evoluciona en sus descendientes reales, en su época.
+    let tierra = super::guardian::activo(planet);
     let animal = planet.map[p].animal[size as usize].as_mut().unwrap();
     animal.evo_exp += animal.n;
     if animal.evo_exp >= params.sim.needed_evo_exp_to_evolve {
@@ -120,10 +122,15 @@ fn process_each_animal(
         let evolve_prob =
             params.sim.base_evolution_prob * (planet.state.animal_evolution as f32 / 100.0);
         if sim.rng.random_bool(evolve_prob.into())
-            && let Some(evolve_to) = sim.animal_evolution_table.evolve_to(&animal.id, &mut sim.rng)
-            // Pangea: en La Tierra cada especie solo surge en su época.
-            && (!super::guardian::activo(planet)
-                || super::especies::en_su_epoca(&evolve_to, super::geologia::ma(planet.cycles)))
+            && let Some(evolve_to) = if tierra {
+                super::especies::evoluciona_a(
+                    &animal.id,
+                    super::geologia::ma(planet.cycles),
+                    &mut sim.rng,
+                )
+            } else {
+                sim.animal_evolution_table.evolve_to(&animal.id, &mut sim.rng)
+            }
         {
             for &d in [Coords(0, 0)]
                 .iter()

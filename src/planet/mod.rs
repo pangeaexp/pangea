@@ -138,6 +138,10 @@ pub struct Planet {
     /// partidas guardadas antes sigan cargando.
     #[serde(default)]
     pub guardian: guardian::Guardian,
+    /// Pangea: linajes que siguen vivos sin especie visible en el mapa (ver `especies`). También
+    /// al final y con valor por defecto.
+    #[serde(default)]
+    pub linajes_ocultos: Vec<especies::LinajeOculto>,
 }
 
 impl Planet {

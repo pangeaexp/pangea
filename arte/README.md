@@ -8,3 +8,7 @@
 
 Ya integrado en `assets/`: animales nuevos (trilobites, amonites, dimetrodon, morganucodon, mamut),
 `tile_animations/volcanic-eruption.png` (lava del rift), `start_planets/continental.png` (globo) y `logo.webp`.
+
+Marcadores provisionales (fase de evolución): `primate`, `antropoide`, `simio`, `australopithecus`,
+`homo-erectus` y `humano` en `assets/animals/` son sprites existentes recoloreados
+(morganucodon, rata, perro mapache, zorro y stenonychosaurus). Se sustituirán por arte propio.

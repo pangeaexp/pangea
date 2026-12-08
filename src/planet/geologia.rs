@@ -318,6 +318,8 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
         Causa::Humana => perdida_humana(planet, sim),
         _ => e.perdida,
     };
+    // Los linajes que siguen sin especie visible también sufren el golpe.
+    super::especies::golpe_a_linajes_ocultos(planet, sim, perdida_base);
     // Los arrecifes y bosques reforzados por el guardián reciben solo una parte del golpe.
     let golpe = super::guardian::golpe_por_casilla(planet);
 
@@ -460,10 +462,17 @@ fn llegan_humanos(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             }
         }
     }
+    // Si la evolución ha llegado a los humanos, son ellos.
+    let humano = AnimalId::from("humano").unwrap();
     let id = poblacion
-        .iter()
-        .max_by(|a, b| a.1.total_cmp(b.1).then(b.0.cmp(a.0)))
-        .map(|(id, _)| *id)
+        .contains_key(&humano)
+        .then_some(humano)
+        .or_else(|| {
+            poblacion
+                .iter()
+                .max_by(|a, b| a.1.total_cmp(b.1).then(b.0.cmp(a.0)))
+                .map(|(id, _)| *id)
+        })
         .or_else(|| {
             let mut ids: Vec<_> = params
                 .animals
@@ -752,17 +761,27 @@ mod tests {
             extinguir(&mut planet, &mut sim, &params, extincion(id).unwrap());
         }
 
-        // Una partida guardada sin guardián (antes de este cambio) carga con el valor por defecto
+        // Las partidas guardadas antes cargan con los valores por defecto de los campos nuevos.
         planet.guardian = guardian::Guardian {
             energia: 0.0,
             refugios: Vec::new(),
         };
+        planet.linajes_ocultos.clear();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 13 campos; el último (guardian) es [0.0f32, []]
+        // Planet es un array de 14 campos; los dos últimos son guardian ([0.0f32, []]) y
+        // linajes_ocultos ([]).
+        assert_eq!(datos[0], 0x9e);
+        assert!(datos.ends_with(&[0x90]));
+        // Sin linajes ocultos (partidas del PR 12 al 14)
+        datos.truncate(datos.len() - 1);
+        datos[0] = 0x9d;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert!(vieja.linajes_ocultos.is_empty());
+        assert_eq!(vieja.cycles, planet.cycles);
+        // Sin guardián (antes del PR 12)
         let cola = [0x92, 0xca, 0, 0, 0, 0, 0x90];
         assert!(datos.ends_with(&cola));
         datos.truncate(datos.len() - cola.len());
-        assert_eq!(datos[0], 0x9d);
         datos[0] = 0x9c;
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
         assert_eq!(vieja.guardian.energia, guardian::ENERGIA_INICIAL);
@@ -787,9 +806,20 @@ mod tests {
         eprintln!(
             "ciclo\tMa\tperiodo\tO2kPa\tCO2Pa\tT°C\tbiomasaGt\tenterradoGt\tanimales\tasent\ttierra%"
         );
+        // Primera y última fecha en que se ve cada especie
+        let mut vistas: std::collections::BTreeMap<String, (f64, f64)> = Default::default();
         while planet.cycles < hasta {
             planet.advance(&mut sim, &params);
             sim.capitulos.clear();
+            if planet.cycles % 5 == 0 || en_antropoceno(planet.cycles) {
+                let m = ma(planet.cycles);
+                for t in planet.map.iter() {
+                    for a in t.animal.iter().flatten() {
+                        let v = vistas.entry(a.id.to_string()).or_insert((m, m));
+                        v.1 = m;
+                    }
+                }
+            }
             if planet.cycles % 200 == 0 {
                 let animales: usize = planet
                     .map
@@ -844,6 +874,15 @@ mod tests {
             lluvia / n,
             planet.atmo.partial_pressure(GasKind::Nitrogen)
         );
+        let mut vistas: Vec<_> = vistas.into_iter().collect();
+        vistas.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
+        for (id, (desde, hasta)) in vistas {
+            let real = super::super::especies::especie(&id)
+                .map(|e| format!("{} .. {:?}", e.desde, e.hasta))
+                .unwrap_or_default();
+            eprintln!("especie {id}\tvista {desde:.2} .. {hasta:.2} Ma\treal {real}");
+        }
+        eprintln!("linajes ocultos {:?}", planet.linajes_ocultos);
         eprintln!("{:?}", t0.elapsed());
     }
 }
