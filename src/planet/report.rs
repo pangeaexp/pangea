@@ -179,6 +179,9 @@ pub enum ReportContent {
         animal: AnimalId,
     },
     EventSinHumanos {},
+    EventPresenteSinIndustria {
+        edad: CivilizationAge,
+    },
 }
 
 impl ReportContent {

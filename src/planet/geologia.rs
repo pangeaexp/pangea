@@ -1,22 +1,73 @@
 //! Reloj geológico de Pangea: fecha de cada ciclo, eras, periodos y extinciones por fecha.
 //!
-//! La partida empieza hace 500 millones de años y cada ciclo son 50.000 años, salvo en el
-//! Antropoceno, donde el reloj va mucho más despacio (25 años por ciclo durante 400 ciclos) para
-//! que haya tiempo de reaccionar. La fecha se calcula a partir de `planet.cycles`, así que las
-//! partidas guardadas no necesitan datos nuevos: una partida antigua sigue en la fecha que le
-//! corresponde por sus ciclos.
+//! La partida empieza hace 500 millones de años y cada ciclo son 50.000 años. En el Cuaternario
+//! el reloj se frena por tramos para que quepa la historia humana: 10.000 años por ciclo desde
+//! hace 2,6 millones de años, 1.000 desde la aparición de los humanos, 50 desde el inicio del
+//! Holoceno y 5 en los últimos 300 años. El Antropoceno va a 25 años por ciclo durante 400 ciclos
+//! y después el reloj vuelve a 50.000 años por ciclo.
+//!
+//! Las partidas guardadas con el reloj anterior (sin tramos en el Cuaternario) se convierten al
+//! cargarlas por su fecha (`migrar_reloj`).
 
 use super::*;
 
 /// Fecha del ciclo 0, en millones de años (negativo: en el pasado).
 pub const MA_INICIO: f64 = -500.0;
-/// Millones de años que dura un ciclo (50.000 años).
+/// Millones de años que dura un ciclo normal (50.000 años).
 pub const MA_POR_CICLO: f64 = 0.05;
 /// Con cuántos ciclos de antelación se avisa de una extinción (2 millones de años).
 pub const CICLOS_AVISO_EXTINCION: u64 = 40;
 
+/// Tramo del reloj: desde la fecha `desde` [Ma], `ciclos` ciclos de `ma_por_ciclo` cada uno.
+struct Tramo {
+    desde: f64,
+    ciclos: u64,
+    ma_por_ciclo: f64,
+}
+
+/// Tramos del reloj desde el inicio de la partida hasta el final del Antropoceno. Después, ciclos
+/// normales.
+const TRAMOS: [Tramo; 6] = [
+    // −500 Ma a −2,6 Ma (inicio del Cuaternario): 50.000 años por ciclo
+    Tramo {
+        desde: MA_INICIO,
+        ciclos: 9_948,
+        ma_por_ciclo: MA_POR_CICLO,
+    },
+    // −2,6 Ma a −300.000 años (los primeros Homo sapiens): 10.000 años por ciclo
+    Tramo {
+        desde: -2.6,
+        ciclos: 230,
+        ma_por_ciclo: 0.01,
+    },
+    // −300.000 a −12.000 años (inicio del Holoceno, 11.700 años): 1.000 años por ciclo
+    Tramo {
+        desde: -0.3,
+        ciclos: 288,
+        ma_por_ciclo: 0.001,
+    },
+    // −12.000 a −300 años: 50 años por ciclo
+    Tramo {
+        desde: -0.012,
+        ciclos: 234,
+        ma_por_ciclo: 0.000_05,
+    },
+    // −300 años al presente: 5 años por ciclo
+    Tramo {
+        desde: -0.000_3,
+        ciclos: 60,
+        ma_por_ciclo: 0.000_005,
+    },
+    // Antropoceno: 25 años por ciclo durante 10.000 años
+    Tramo {
+        desde: 0.0,
+        ciclos: CICLOS_ANTROPOCENO,
+        ma_por_ciclo: MA_POR_CICLO_ANTROPOCENO,
+    },
+];
+
 /// Ciclo del presente (0 Ma), donde empieza el Antropoceno.
-pub const CICLO_PRESENTE: u64 = 10_000;
+pub const CICLO_PRESENTE: u64 = 9_948 + 230 + 288 + 234 + 60;
 /// Ciclos que dura el Antropoceno.
 pub const CICLOS_ANTROPOCENO: u64 = 400;
 /// Millones de años que dura un ciclo en el Antropoceno (25 años).
@@ -25,32 +76,83 @@ pub const MA_POR_CICLO_ANTROPOCENO: f64 = 0.000025;
 pub const MA_FIN_ANTROPOCENO: f64 = CICLOS_ANTROPOCENO as f64 * MA_POR_CICLO_ANTROPOCENO;
 /// Primer ciclo después del Antropoceno.
 pub const CICLO_FIN_ANTROPOCENO: u64 = CICLO_PRESENTE + CICLOS_ANTROPOCENO;
+/// Versión del reloj que guardan las partidas nuevas (`Planet::reloj`).
+pub const RELOJ_ACTUAL: u8 = 1;
 
 /// Fecha en millones de años del ciclo dado (negativo: en el pasado).
 pub fn ma(cycles: u64) -> f64 {
-    if cycles <= CICLO_PRESENTE {
-        MA_INICIO + cycles as f64 * MA_POR_CICLO
-    } else if cycles <= CICLO_FIN_ANTROPOCENO {
-        (cycles - CICLO_PRESENTE) as f64 * MA_POR_CICLO_ANTROPOCENO
-    } else {
-        MA_FIN_ANTROPOCENO + (cycles - CICLO_FIN_ANTROPOCENO) as f64 * MA_POR_CICLO
+    let mut inicio = 0;
+    for t in &TRAMOS {
+        if cycles < inicio + t.ciclos {
+            return t.desde + (cycles - inicio) as f64 * t.ma_por_ciclo;
+        }
+        inicio += t.ciclos;
     }
+    MA_FIN_ANTROPOCENO + (cycles - inicio) as f64 * MA_POR_CICLO
 }
 
 /// Primer ciclo cuya fecha alcanza `ma`.
 pub fn ciclo_de(ma: f64) -> u64 {
-    if ma <= 0.0 {
-        ((ma - MA_INICIO) / MA_POR_CICLO).round().max(0.0) as u64
-    } else if ma <= MA_FIN_ANTROPOCENO {
-        CICLO_PRESENTE + (ma / MA_POR_CICLO_ANTROPOCENO).round() as u64
-    } else {
-        CICLO_FIN_ANTROPOCENO + ((ma - MA_FIN_ANTROPOCENO) / MA_POR_CICLO).round() as u64
+    let mut inicio = 0;
+    for (i, t) in TRAMOS.iter().enumerate() {
+        let fin = TRAMOS.get(i + 1).map(|s| s.desde).unwrap_or(MA_FIN_ANTROPOCENO);
+        if ma < fin - t.ma_por_ciclo / 2.0 {
+            let n = ((ma - t.desde) / t.ma_por_ciclo).round().max(0.0) as u64;
+            return inicio + n;
+        }
+        inicio += t.ciclos;
     }
+    inicio + ((ma - MA_FIN_ANTROPOCENO) / MA_POR_CICLO).round().max(0.0) as u64
+}
+
+/// Millones de años que dura el ciclo dado.
+pub fn ma_por_ciclo(cycles: u64) -> f64 {
+    ma(cycles + 1) - ma(cycles)
+}
+
+/// Años que dura el ciclo dado.
+pub fn anos_por_ciclo(cycles: u64) -> f64 {
+    ma_por_ciclo(cycles) * 1e6
 }
 
 /// true durante el Antropoceno.
+#[allow(dead_code)]
 pub fn en_antropoceno(cycles: u64) -> bool {
     (CICLO_PRESENTE..CICLO_FIN_ANTROPOCENO).contains(&cycles)
+}
+
+/// Fecha de un ciclo con el reloj de las partidas antiguas (sin tramos en el Cuaternario).
+fn ma_reloj_0(cycles: u64) -> f64 {
+    const PRESENTE: u64 = 10_000;
+    const FIN: u64 = PRESENTE + CICLOS_ANTROPOCENO;
+    if cycles <= PRESENTE {
+        MA_INICIO + cycles as f64 * MA_POR_CICLO
+    } else if cycles <= FIN {
+        (cycles - PRESENTE) as f64 * MA_POR_CICLO_ANTROPOCENO
+    } else {
+        MA_FIN_ANTROPOCENO + (cycles - FIN) as f64 * MA_POR_CICLO
+    }
+}
+
+/// Convierte una partida guardada con el reloj anterior: pasa sus ciclos al reloj actual por su
+/// fecha, y con ellos el final de las zonas reforzadas por el guardián.
+pub fn migrar_reloj(planet: &mut Planet) {
+    if planet.reloj >= RELOJ_ACTUAL {
+        return;
+    }
+    let convertir = |c: u64| ciclo_de(ma_reloj_0(c));
+    let antes = planet.cycles;
+    planet.cycles = convertir(antes);
+    for r in planet.guardian.refugios.iter_mut() {
+        // Lo que le quedaba, en ciclos, se mantiene.
+        r.hasta = planet.cycles + r.hasta.saturating_sub(antes);
+    }
+    if planet.cycles != antes {
+        // Las muestras de la historia se fechan contando hacia atrás desde el ciclo actual: con el
+        // reloj nuevo caerían en fechas que no son las suyas.
+        planet.stat.clear_history();
+    }
+    planet.reloj = RELOJ_ACTUAL;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -420,31 +522,24 @@ fn perdida_humana(planet: &Planet, sim: &Sim) -> f32 {
     (0.35 + 0.5 * fraccion).min(0.85)
 }
 
-/// Empieza el Antropoceno. La humanidad no se crea aquí: tiene que haber salido de la evolución
-/// (ver `especies::civilizacion_humana`). Si existe, sus asentamientos pasan a la edad industrial.
-/// Ese salto es un puente hasta que las edades avancen solas con sus hitos reales (fase 4 del
-/// plan); sin él, el Antropoceno llegaría con la humanidad en la Edad de Piedra.
+/// Empieza el Antropoceno. La humanidad no se crea aquí ni cambia de edad: llega al presente en
+/// la edad a la que la hayan llevado sus hitos (ver `edades`).
 fn llegan_humanos(planet: &mut Planet, _sim: &mut Sim, params: &Params) {
-    let industrial = CivilizationAge::Industrial;
-    let pop_industrial = params.sim.settlement_init_pop[industrial as usize];
     let id = AnimalId::from(super::especies::HUMANO).unwrap();
-
     super::especies::civilizacion_humana(planet, params);
-    if planet.civs.contains_key(&id) {
-        for tile in planet.map.iter_mut() {
-            if let Some(Structure::Settlement(s)) = &mut tile.structure
-                && s.id == id
-                && s.age < industrial
-            {
-                s.age = industrial;
-                s.pop = s.pop.max(pop_industrial);
-            }
-        }
+    if let Some(civ) = planet.civs.get(&id) {
+        let edad = civ.most_advanced_age;
         let nombre = planet.civ_name(id);
         planet.reports.append(
             planet.cycles,
             ReportContent::EventLleganHumanos { id, nombre },
         );
+        if edad < CivilizationAge::Industrial {
+            planet.reports.append(
+                planet.cycles,
+                ReportContent::EventPresenteSinIndustria { edad },
+            );
+        }
     } else if super::especies::linaje_vivo(planet, id) {
         // Hay humanos, pero en ningún sitio pueden formar una civilización (aire o clima).
         planet
@@ -489,7 +584,17 @@ mod tests {
     #[test]
     fn fechas() {
         assert_eq!(ma(0), -500.0);
-        assert_eq!(ciclo_de(0.0), 10_000);
+        assert_eq!(ciclo_de(0.0), CICLO_PRESENTE);
+        // Los tramos del Cuaternario empiezan en su fecha
+        assert_eq!(ma(9_948), -2.6);
+        assert_eq!(ma(9_948 + 230), -0.3);
+        assert!((ma(ciclo_de(-0.0117)) + 0.0117).abs() < 1e-9);
+        assert_eq!(anos_por_ciclo(5_000).round(), 50_000.0);
+        assert_eq!(anos_por_ciclo(9_950).round(), 10_000.0);
+        assert_eq!(anos_por_ciclo(10_300).round(), 1_000.0);
+        assert_eq!(anos_por_ciclo(CICLO_PRESENTE - 100).round(), 50.0);
+        assert_eq!(anos_por_ciclo(CICLO_PRESENTE - 1).round(), 5.0);
+        assert_eq!(anos_por_ciclo(CICLO_PRESENTE).round(), 25.0);
         assert_eq!(periodo(ma(0)).id, "cambrico");
         assert_eq!(periodo(-252.0).id, "permico");
         assert_eq!(periodo(-251.9).id, "triasico");
@@ -504,12 +609,10 @@ mod tests {
         assert!((ma(CICLO_FIN_ANTROPOCENO) - 0.01).abs() < 1e-9);
         assert_eq!(periodo(ma(CICLO_FIN_ANTROPOCENO)).id, "porvenir");
         assert_eq!(periodo(ma(CICLO_FIN_ANTROPOCENO - 1)).id, "antropoceno");
-        for c in [
-            0, 5_000, 10_000, 10_001, 10_200, 10_400, 10_401, 12_000, 15_400,
-        ] {
+        for c in 0..CICLO_FIN_ANTROPOCENO + 2_000 {
             assert_eq!(ciclo_de(ma(c)), c, "{c}");
         }
-        assert_eq!(ciclo_de(250.0), 15_400);
+        assert_eq!(ciclo_de(250.0), CICLO_FIN_ANTROPOCENO + 5_000);
         assert!(en_antropoceno(CICLO_PRESENTE));
         assert!(!en_antropoceno(CICLO_FIN_ANTROPOCENO));
     }
@@ -591,8 +694,9 @@ mod tests {
             planet.civs.contains_key(&humano),
             "los humanos forman su civilización"
         );
+        // Sin salto de edad: llega al presente en la edad que le han dado sus hitos.
         assert!(planet.map.iter().any(|t| matches!(t.structure,
-            Some(Structure::Settlement(s)) if s.id == humano && s.age == CivilizationAge::Industrial)));
+            Some(Structure::Settlement(s)) if s.id == humano && s.age == CivilizationAge::Stone)));
         let asentamientos = planet
             .map
             .iter()
@@ -698,14 +802,40 @@ mod tests {
             refugios: Vec::new(),
         };
         planet.linajes_ocultos.clear();
-        let mut datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 15 campos; los tres últimos son guardian ([0.0f32, []]),
-        // linajes_ocultos ([]) y linajes_al_dia (true).
-        assert_eq!(datos[0], 0x9f);
-        assert!(datos.ends_with(&[0x90, 0xc3]));
+        planet.temperaturas_recientes.clear();
+        let datos = rmp_serde::to_vec(&planet).unwrap();
+        // Planet es un array de 17 campos; los cinco últimos son guardian ([0.0f32, []]),
+        // linajes_ocultos ([]), linajes_al_dia (true), reloj (1) y temperaturas_recientes ([]).
+        assert_eq!(datos[..3], [0xdc, 0, 17]);
+        assert!(datos.ends_with(&[0x90, 0xc3, 0x01, 0x90]));
+        let cuerpo = &datos[3..];
+        let con_campos = |n: u8, quitar: usize| {
+            let mut d = if n < 16 {
+                vec![0x90 | n]
+            } else {
+                vec![0xdc, 0, n]
+            };
+            d.extend_from_slice(&cuerpo[..cuerpo.len() - quitar]);
+            d
+        };
+        // Sin temperaturas recientes (partidas del PR 18 antes de guardarlas)
+        let vieja: Planet = rmp_serde::from_slice(&con_campos(16, 1)).unwrap();
+        assert!(vieja.temperaturas_recientes.is_empty());
+        // Sin reloj (partidas hasta el PR 17): se convierte el ciclo por la fecha y se vacía la
+        // historia de estadísticas, cuyas fechas dependían del reloj anterior
+        let mut vieja: Planet = rmp_serde::from_slice(&con_campos(15, 2)).unwrap();
+        assert_eq!(vieja.reloj, 0);
+        vieja.cycles = 10_000; // el presente con el reloj anterior
+        migrar_reloj(&mut vieja);
+        assert_eq!(vieja.cycles, CICLO_PRESENTE);
+        assert!(vieja.stat.history().is_empty());
+        assert_eq!(vieja.reloj, RELOJ_ACTUAL);
+        vieja.cycles = 5_000; // antes del Cuaternario no cambia
+        vieja.reloj = 0;
+        migrar_reloj(&mut vieja);
+        assert_eq!(vieja.cycles, 5_000);
         // Sin linajes ocultos (partidas del PR 12 al 14)
-        datos.truncate(datos.len() - 2);
-        datos[0] = 0x9d;
+        let mut datos = con_campos(13, 4);
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
         assert!(vieja.linajes_ocultos.is_empty());
         assert!(!vieja.linajes_al_dia);
@@ -740,10 +870,23 @@ mod tests {
         );
         // Primera y última fecha en que se ve cada especie
         let mut vistas: std::collections::BTreeMap<String, (f64, f64)> = Default::default();
+        let humano = AnimalId::from(super::super::especies::HUMANO).unwrap();
+        let mut edad_humana: Option<CivilizationAge> = None;
         while planet.cycles < hasta {
             planet.advance(&mut sim, &params);
             sim.capitulos.clear();
-            if planet.cycles % 5 == 0 || en_antropoceno(planet.cycles) {
+            let edad = planet.civs.get(&humano).map(|c| c.most_advanced_age);
+            if edad != edad_humana {
+                eprintln!(
+                    "edad humana {:?} en {:.0} años (ciclo {}), T {:.1}",
+                    edad,
+                    ma(planet.cycles) * 1e6,
+                    planet.cycles,
+                    planet.stat.average_air_temp - KELVIN_CELSIUS
+                );
+                edad_humana = edad;
+            }
+            if planet.cycles % 5 == 0 || planet.cycles > 9_948 {
                 let m = ma(planet.cycles);
                 for t in planet.map.iter() {
                     for a in t.animal.iter().flatten() {

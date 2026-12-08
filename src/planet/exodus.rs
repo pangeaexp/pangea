@@ -53,6 +53,10 @@ pub fn cause_exodus(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     if planet.cycles % CAUSE_EXODUS_INTERVAL_CYCLES != 0 {
         return;
     }
+    // Pangea: en La Tierra la humanidad no abandona el planeta (Marte llega en otra fase).
+    if super::guardian::activo(planet) {
+        return;
+    }
 
     if planet
         .civs
