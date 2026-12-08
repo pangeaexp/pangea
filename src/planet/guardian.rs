@@ -178,10 +178,14 @@ impl Planet {
     }
 }
 
-/// true si el animal puede vivir en la casilla: su hábitat y su temperatura.
-fn habitable(planet: &Planet, p: Coords, attr: &AnimalAttr) -> bool {
-    let tile = &planet.map[p];
-    attr.habitat.match_biome(tile.biome) && tile.temp >= attr.temp.0 && tile.temp <= attr.temp.1
+/// Capacidad mínima de una casilla para que la dispersión lleve animales allí.
+const CAPACIDAD_MINIMA: f32 = 0.1;
+
+/// true si el animal puede vivir en la casilla: hábitat, temperatura, oxígeno y comida (la misma
+/// capacidad que usa la simulación de animales), para no gastar energía en animales que
+/// desaparecerían en el ciclo siguiente.
+fn habitable(planet: &Planet, p: Coords, attr: &AnimalAttr, params: &Params) -> bool {
+    super::animal::calc_cap(planet, p, attr, params) >= CAPACIDAD_MINIMA
 }
 
 fn dispersar(planet: &mut Planet, origen: Coords, sim: &mut Sim, params: &Params) -> bool {
@@ -202,7 +206,7 @@ fn dispersar(planet: &mut Planet, origen: Coords, sim: &mut Sim, params: &Params
             let Some(p) = convertir_ciclico(planet, origen + d) else {
                 continue;
             };
-            if planet.map[p].animal[size].is_some() || !habitable(planet, p, attr) {
+            if planet.map[p].animal[size].is_some() || !habitable(planet, p, attr, params) {
                 continue;
             }
             planet.map[p].animal[size] = Some(Animal {

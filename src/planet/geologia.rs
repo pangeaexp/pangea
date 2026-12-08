@@ -712,6 +712,12 @@ mod tests {
 
         // Dispersión desde una casilla con animales
         planet.guardian.energia = guardian::ENERGIA_MAX;
+        // Comida en tierra firme para que los destinos tengan capacidad
+        for tile in planet.map.iter_mut() {
+            if tile.biome.is_land() {
+                tile.biomass = params.sim.animal_cap_max_biomass;
+            }
+        }
         let antes = contar(&planet, true) + contar(&planet, false);
         let origenes: Vec<Coords> = planet
             .map
