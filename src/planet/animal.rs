@@ -248,6 +248,11 @@ fn calc_civ_prob(planet: &Planet, attr: &AnimalAttr, params: &Params) -> f32 {
     if !crate::tutorial::CIVILIZEABLE.load(std::sync::atomic::Ordering::Relaxed) {
         return 0.0;
     }
+    // Pangea: en La Tierra solo los humanos forman civilizaciones, y lo hacen al aparecer
+    // (especies::civilizacion_humana), no por azar.
+    if super::guardian::activo(planet) {
+        return 0.0;
+    }
 
     let mut existing_civ_factor = 1.0;
     for civ in planet.civs.values() {

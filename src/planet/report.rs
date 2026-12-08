@@ -178,6 +178,7 @@ pub enum ReportContent {
     EventLinajeCortado {
         animal: AnimalId,
     },
+    EventSinHumanos {},
 }
 
 impl ReportContent {
