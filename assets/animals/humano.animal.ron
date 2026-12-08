@@ -1,0 +1,11 @@
+(
+    size: medium,
+    cost: 20,
+    habitat: land,
+    temp: (0, 36),
+    settlement_effect: 1.0,
+    civ_prob: 1.0,
+    color: (0xd0, 0x9a, 0x70),
+    // Pangea: solo aparece en La Tierra, por el árbol de especies.rs.
+    evolve_from: [],
+)

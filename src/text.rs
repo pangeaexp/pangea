@@ -96,6 +96,14 @@ impl Report {
                 Notice,
                 t!("geologia/report-linaje-extinto"; animal = t!("animal", animal)),
             ),
+            ReportContent::EventLinajeContinua { animal } => (
+                Notice,
+                t!("geologia/report-linaje-continua"; animal = t!("animal", animal)),
+            ),
+            ReportContent::EventLinajeCortado { animal } => (
+                Warn,
+                t!("geologia/report-linaje-cortado"; animal = t!("animal", animal)),
+            ),
         }
     }
 }

@@ -1,11 +1,18 @@
 //! Aparición y final de las especies de La Tierra por fecha. Nadie las crea: cada especie surge
-//! en su época, por evolución desde un antepasado cercano o, si el árbol simplificado del juego no
-//! tiene ese antepasado vivo, apareciendo donde puede vivir. Los linajes que se acabaron en la
-//! historia real (trilobites, amonites, dinosaurios…) desaparecen en su fecha.
+//! en su época desde su antepasado, como en el árbol de la vida real simplificado a las especies
+//! del juego. Los linajes que se acabaron en la historia real (trilobites, amonites,
+//! dinosaurios…) desaparecen en su fecha.
+//!
+//! El juego tiene una sola especie por linaje, y a veces la siguiente tarda millones de años en
+//! llegar (de Morganucodon, −180 Ma, a los primeros primates, −66 Ma). En ese hueco el linaje sigue
+//! vivo en especies parecidas que el mapa no muestra (`LinajeOculto`). Las extinciones también lo
+//! golpean: si pierde todas sus poblaciones, se corta, y sus descendientes ya no aparecerán. Así
+//! la línea que lleva a los humanos puede perderse, como podría haber pasado en la historia real.
 //!
 //! Fechas aproximadas de primera aparición y desaparición en el registro fósil.
 
 use super::*;
+use rand::seq::IndexedRandom;
 
 pub struct Especie {
     pub id: &'static str,
@@ -13,6 +20,17 @@ pub struct Especie {
     pub desde: f64,
     /// Final del linaje [Ma], si se extinguió
     pub hasta: Option<f64>,
+    /// Especie del juego de la que desciende. None: no hay antepasado en el juego y aparece donde
+    /// puede vivir.
+    pub antepasado: Option<&'static str>,
+}
+
+/// Linaje que sigue vivo sin especie visible en el mapa, hasta que aparezcan sus descendientes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LinajeOculto {
+    pub id: AnimalId,
+    /// Poblaciones que le quedan. Cada extinción quita las que no sobreviven.
+    pub poblaciones: u32,
 }
 
 pub const ESPECIES: &[Especie] = &[
@@ -20,121 +38,181 @@ pub const ESPECIES: &[Especie] = &[
         id: "jellyfish",
         desde: -560.0,
         hasta: None,
+        antepasado: None,
     },
     Especie {
         id: "trilobites",
         desde: -521.0,
         hasta: Some(-252.0),
+        antepasado: None,
     },
     Especie {
         id: "starfish",
         desde: -480.0,
         hasta: None,
+        antepasado: None,
     },
     Especie {
         id: "shark",
         desde: -420.0,
         hasta: None,
+        antepasado: None,
     },
     Especie {
         id: "amonites",
         desde: -409.0,
         hasta: Some(-66.0),
+        antepasado: None,
     },
     Especie {
         id: "dunkleosteus",
         desde: -382.0,
         hasta: Some(-359.0),
+        antepasado: None,
     },
     Especie {
         id: "ichthyostega",
         desde: -370.0,
         hasta: Some(-355.0),
+        antepasado: None,
     },
     Especie {
         id: "octopus",
         desde: -330.0,
         hasta: None,
+        antepasado: None,
     },
     Especie {
         id: "dimetrodon",
         desde: -295.0,
         hasta: Some(-272.0),
+        antepasado: Some("ichthyostega"),
     },
     Especie {
         id: "lizard",
         desde: -240.0,
         hasta: None,
+        antepasado: Some("ichthyostega"),
     },
     Especie {
         id: "crocodile",
         desde: -230.0,
         hasta: None,
+        antepasado: Some("lizard"),
     },
     Especie {
         id: "morganucodon",
         desde: -205.0,
         hasta: Some(-180.0),
+        antepasado: Some("dimetrodon"),
     },
     Especie {
         id: "crab",
         desde: -200.0,
         hasta: None,
+        antepasado: None,
     },
     Especie {
         id: "allosaurus",
         desde: -155.0,
         hasta: Some(-145.0),
+        antepasado: Some("crocodile"),
     },
     Especie {
         id: "ant",
         desde: -140.0,
         hasta: None,
+        antepasado: None,
     },
     Especie {
         id: "hornet",
         desde: -100.0,
         hasta: None,
+        antepasado: Some("ant"),
     },
     Especie {
         id: "stenonychosaurus",
         desde: -77.0,
         hasta: Some(-66.0),
+        antepasado: Some("allosaurus"),
+    },
+    Especie {
+        id: "primate",
+        desde: -66.0,
+        hasta: Some(-63.0),
+        antepasado: Some("morganucodon"),
+    },
+    Especie {
+        id: "antropoide",
+        desde: -33.0,
+        hasta: Some(-29.0),
+        antepasado: Some("primate"),
+    },
+    Especie {
+        id: "simio",
+        desde: -23.0,
+        hasta: Some(-15.0),
+        antepasado: Some("antropoide"),
     },
     Especie {
         id: "raven",
         desde: -17.0,
         hasta: None,
+        antepasado: Some("stenonychosaurus"),
     },
     Especie {
         id: "rat",
         desde: -15.0,
         hasta: None,
+        antepasado: Some("morganucodon"),
     },
     Especie {
         id: "dolphin",
         desde: -11.0,
         hasta: None,
+        antepasado: Some("morganucodon"),
     },
     Especie {
         id: "raccoon-dog",
         desde: -9.0,
         hasta: None,
+        antepasado: Some("morganucodon"),
     },
     Especie {
         id: "elephant",
         desde: -7.0,
         hasta: None,
+        antepasado: Some("morganucodon"),
     },
     Especie {
         id: "fox",
         desde: -7.0,
         hasta: None,
+        antepasado: Some("raccoon-dog"),
     },
     Especie {
         id: "mamut",
         desde: -5.0,
         hasta: None,
+        antepasado: Some("elephant"),
+    },
+    Especie {
+        id: "australopithecus",
+        desde: -4.2,
+        hasta: Some(-1.9),
+        antepasado: Some("simio"),
+    },
+    Especie {
+        id: "homo-erectus",
+        desde: -1.9,
+        hasta: Some(-0.11),
+        antepasado: Some("australopithecus"),
+    },
+    Especie {
+        id: "humano",
+        desde: -0.3,
+        hasta: None,
+        antepasado: Some("homo-erectus"),
     },
 ];
 
@@ -142,6 +220,10 @@ pub const ESPECIES: &[Especie] = &[
 const VENTANA_APARICION: f64 = 5.0;
 /// Casillas donde aparece una especie nueva.
 const CASILLAS_APARICION: usize = 6;
+/// Poblaciones máximas con las que empieza un linaje oculto.
+const MAX_POBLACIONES_OCULTAS: u32 = 30;
+/// Distancia (en casillas) al antepasado a la que aparece una especie que desciende de él.
+const DISTANCIA_ANTEPASADO: i32 = 2;
 
 pub fn especie(id: &str) -> Option<&'static Especie> {
     ESPECIES.iter().find(|e| e.id == id)
@@ -153,11 +235,89 @@ pub fn en_su_epoca(id: &str, ma: f64) -> bool {
     especie(id).is_some_and(|e| ma >= e.desde && e.hasta.is_none_or(|h| ma < h))
 }
 
+/// Descendientes directos de una especie en el árbol del juego.
+pub fn descendientes(id: &str) -> impl Iterator<Item = &'static Especie> + '_ {
+    ESPECIES.iter().filter(move |e| e.antepasado == Some(id))
+}
+
+/// Especie en la que puede evolucionar un animal de La Tierra en esta fecha: uno de sus
+/// descendientes directos que ya esté en su época.
+pub fn evoluciona_a<R: Rng>(id: &str, ma: f64, rng: &mut R) -> Option<AnimalId> {
+    let posibles: Vec<&Especie> = descendientes(id).filter(|e| en_su_epoca(e.id, ma)).collect();
+    posibles.choose(rng).map(|e| AnimalId::from(e.id).unwrap())
+}
+
+fn en_el_mapa(planet: &Planet, id: AnimalId) -> bool {
+    planet
+        .map
+        .iter()
+        .any(|t| t.animal.iter().flatten().any(|a| a.id == id))
+}
+
+/// true si el linaje sigue vivo, en el mapa o en especies que no se ven.
+pub fn linaje_vivo(planet: &Planet, id: AnimalId) -> bool {
+    en_el_mapa(planet, id)
+        || planet
+            .linajes_ocultos
+            .iter()
+            .any(|l| l.id == id && l.poblaciones > 0)
+}
+
+/// Fecha [Ma] a partir de la cual un linaje oculto ya no hace falta: sus descendientes directos ya
+/// no pueden aparecer.
+fn fin_linaje_oculto(id: &str) -> f64 {
+    descendientes(id)
+        .map(|e| e.desde.max(geologia::MA_INICIO) + VENTANA_APARICION)
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// Una extinción golpea también a los linajes ocultos: cada población sobrevive con probabilidad
+/// 1 − pérdida. Los linajes que pierden todas sus poblaciones se cortan.
+pub fn golpe_a_linajes_ocultos(planet: &mut Planet, sim: &mut Sim, perdida: f32) {
+    let mut cortados = Vec::new();
+    for l in planet.linajes_ocultos.iter_mut() {
+        let antes = l.poblaciones;
+        l.poblaciones = (0..antes)
+            .filter(|_| !sim.rng.random_bool(perdida.clamp(0.0, 1.0) as f64))
+            .count() as u32;
+        if antes > 0 && l.poblaciones == 0 {
+            cortados.push(l.id);
+        }
+    }
+    planet.linajes_ocultos.retain(|l| l.poblaciones > 0);
+    for animal in cortados {
+        planet
+            .reports
+            .append(planet.cycles, ReportContent::EventLinajeCortado { animal });
+    }
+}
+
+/// Partidas guardadas antes de los linajes ocultos: no los tienen, y sin ellos los descendientes
+/// de una especie que ya se acabó no aparecerían nunca. Se reponen, con todas sus poblaciones,
+/// los linajes que en su fecha seguirían ocultos, porque esas partidas no podían cortarlos.
+pub fn reponer_linajes(planet: &mut Planet, ma: f64) {
+    if planet.linajes_al_dia {
+        return;
+    }
+    planet.linajes_al_dia = true;
+    for e in ESPECIES {
+        let Some(hasta) = e.hasta else { continue };
+        let id = AnimalId::from(e.id).unwrap();
+        if ma >= hasta && fin_linaje_oculto(e.id) > ma && !linaje_vivo(planet, id) {
+            planet.linajes_ocultos.push(LinajeOculto {
+                id,
+                poblaciones: MAX_POBLACIONES_OCULTAS,
+            });
+        }
+    }
+}
+
 pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     if !guardian::activo(planet) {
         return;
     }
     let ma = geologia::ma(planet.cycles);
+    reponer_linajes(planet, ma);
     let ma_antes = geologia::ma(planet.cycles.saturating_sub(1));
 
     // Linajes que se acaban
@@ -165,16 +325,30 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         let Some(hasta) = e.hasta else { continue };
         if ma_antes < hasta && ma >= hasta {
             let id = AnimalId::from(e.id).unwrap();
-            let mut habia = false;
+            let mut poblaciones = 0;
             for tile in planet.map.iter_mut() {
                 for a in tile.animal.iter_mut() {
                     if a.is_some_and(|a| a.id == id) {
                         *a = None;
-                        habia = true;
+                        poblaciones += 1;
                     }
                 }
             }
-            if habia {
+            if poblaciones == 0 {
+                continue;
+            }
+            // Si quedan descendientes por llegar, el linaje sigue en especies que no se ven.
+            if fin_linaje_oculto(e.id) > ma {
+                planet.linajes_ocultos.retain(|l| l.id != id);
+                planet.linajes_ocultos.push(LinajeOculto {
+                    id,
+                    poblaciones: poblaciones.min(MAX_POBLACIONES_OCULTAS),
+                });
+                planet.reports.append(
+                    planet.cycles,
+                    ReportContent::EventLinajeContinua { animal: id },
+                );
+            } else {
                 planet.reports.append(
                     planet.cycles,
                     ReportContent::EventLinajeExtinto { animal: id },
@@ -183,10 +357,12 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         }
     }
 
-    // Especies que aparecen (cada 10 ciclos basta)
-    if planet.cycles % 10 != 0 {
-        return;
-    }
+    // Linajes ocultos que ya no tienen descendientes por llegar
+    planet
+        .linajes_ocultos
+        .retain(|l| fin_linaje_oculto(l.id.as_str()) > ma);
+
+    // Especies que aparecen desde su antepasado
     for e in ESPECIES {
         let inicio = e.desde.max(geologia::MA_INICIO);
         if ma < inicio || ma >= inicio + VENTANA_APARICION || !en_su_epoca(e.id, ma) {
@@ -197,17 +373,46 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             continue;
         };
         let size = attr.size as usize;
-        let existe = planet
+        if planet
             .map
             .iter()
-            .any(|t| t.animal[size].is_some_and(|a| a.id == id));
-        if existe {
+            .any(|t| t.animal[size].is_some_and(|a| a.id == id))
+        {
             continue;
         }
+        // Dónde puede surgir: cerca de su antepasado si se ve en el mapa; en cualquier lugar si
+        // su linaje sigue oculto; en ningún sitio si el linaje se cortó.
+        let cerca: Option<Array2d<bool>> = match e.antepasado {
+            None => None,
+            Some(a) => {
+                let a = AnimalId::from(a).unwrap();
+                if en_el_mapa(planet, a) {
+                    let mut cerca = Array2d::new(planet.map.size().0, planet.map.size().1, false);
+                    for p in planet.map.iter_idx() {
+                        if !planet.map[p].animal.iter().flatten().any(|x| x.id == a) {
+                            continue;
+                        }
+                        for dy in -DISTANCIA_ANTEPASADO..=DISTANCIA_ANTEPASADO {
+                            for dx in -DISTANCIA_ANTEPASADO..=DISTANCIA_ANTEPASADO {
+                                if let Some(q) = sim.convert_p_cyclic(p + Coords::new(dx, dy)) {
+                                    cerca[q] = true;
+                                }
+                            }
+                        }
+                    }
+                    Some(cerca)
+                } else if linaje_vivo(planet, a) {
+                    None
+                } else {
+                    continue;
+                }
+            }
+        };
         let mut candidatas: Vec<(Coords, f32)> = planet
             .map
             .iter_idx()
             .filter(|&p| planet.map[p].animal[size].is_none())
+            .filter(|&p| cerca.as_ref().is_none_or(|c| c[p]))
             .map(|p| (p, super::animal::calc_cap(planet, p, attr, params)))
             .filter(|(_, cap)| *cap >= 0.3)
             .collect();
@@ -255,5 +460,150 @@ mod tests {
         assert!(!en_su_epoca("trilobites", -200.0));
         assert!(!en_su_epoca("tribrachidium", -400.0));
         assert!(!en_su_epoca("fox", -100.0));
+    }
+
+    #[test]
+    fn arbol() {
+        let params = crate::assets::params_de_prueba();
+        for e in ESPECIES {
+            if let Some(a) = e.antepasado {
+                let a = especie(a).unwrap_or_else(|| panic!("antepasado de {}", e.id));
+                assert!(
+                    a.desde < e.desde,
+                    "{} antes que su antepasado {}",
+                    e.id,
+                    a.id
+                );
+                // Comparten medio: tierra o mar (Ichthyostega vive en los dos)
+                let attr = |id: &str| &params.animals[&AnimalId::from(id).unwrap()];
+                let tierra = |id: &str| {
+                    attr(id).habitat.match_biome(Biome::TropicalRainforest)
+                        || attr(id).habitat.match_biome(Biome::TemperateForest)
+                };
+                let mar = |id: &str| attr(id).habitat.match_biome(Biome::Ocean);
+                assert!(
+                    (tierra(a.id) && tierra(e.id)) || (mar(a.id) && mar(e.id)),
+                    "{}",
+                    e.id
+                );
+            }
+        }
+        // La línea de los humanos llega hasta Ichthyostega, el primer vertebrado de tierra.
+        let mut linea = vec!["humano"];
+        while let Some(a) = especie(linea.last().unwrap()).unwrap().antepasado {
+            linea.push(a);
+        }
+        assert_eq!(
+            linea,
+            [
+                "humano",
+                "homo-erectus",
+                "australopithecus",
+                "simio",
+                "antropoide",
+                "primate",
+                "morganucodon",
+                "dimetrodon",
+                "ichthyostega"
+            ]
+        );
+        // Solo los humanos pueden civilizarse entre las especies nuevas.
+        for id in [
+            "primate",
+            "antropoide",
+            "simio",
+            "australopithecus",
+            "homo-erectus",
+        ] {
+            assert_eq!(params.animals[&AnimalId::from(id).unwrap()].civ_prob, 0.0);
+        }
+        let mut rng = rand::rng();
+        assert_eq!(
+            evoluciona_a("morganucodon", -65.0, &mut rng).map(|a| a.to_string()),
+            Some("primate".to_string())
+        );
+        assert_eq!(evoluciona_a("morganucodon", -100.0, &mut rng), None);
+    }
+
+    /// Un linaje sin especie visible sigue vivo hasta que aparecen sus descendientes, y una
+    /// extinción puede cortarlo.
+    #[test]
+    fn linajes_ocultos() {
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(super::super::deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let mut sim = Sim::new(&planet, &params);
+        let morganucodon = AnimalId::from("morganucodon").unwrap();
+        let primate = AnimalId::from("primate").unwrap();
+        let size = params.animals[&morganucodon].size as usize;
+
+        // Morganucodon en toda la tierra, justo antes de su final
+        for tile in planet.map.iter_mut() {
+            for a in tile.animal.iter_mut() {
+                *a = None;
+            }
+            if tile.biome.is_land() {
+                tile.animal[size] = Some(Animal {
+                    id: morganucodon,
+                    n: 0.5,
+                    evo_exp: 0.0,
+                });
+            }
+        }
+        planet.cycles = geologia::ciclo_de(-180.0) - 1;
+        planet.cycles += 1;
+        advance(&mut planet, &mut sim, &params);
+        assert!(!en_el_mapa(&planet, morganucodon));
+        assert!(linaje_vivo(&planet, morganucodon));
+        assert_eq!(
+            planet.linajes_ocultos[0].poblaciones,
+            MAX_POBLACIONES_OCULTAS
+        );
+
+        // Sobrevive a un golpe pequeño y no a uno total
+        let mut copia = planet.clone();
+        golpe_a_linajes_ocultos(&mut copia, &mut sim, 0.0);
+        assert!(linaje_vivo(&copia, morganucodon));
+        golpe_a_linajes_ocultos(&mut copia, &mut sim, 1.0);
+        assert!(!linaje_vivo(&copia, morganucodon));
+
+        // Con el linaje vivo, los primates pueden aparecer en su época (si hay sitio para ellos).
+        planet.cycles = geologia::ciclo_de(-66.0);
+        let mut aparece = false;
+        for p in planet.map.iter_idx() {
+            if planet.map[p].biome.is_land()
+                && super::super::animal::calc_cap(&planet, p, &params.animals[&primate], &params)
+                    >= 0.3
+            {
+                aparece = true;
+            }
+        }
+        advance(&mut planet, &mut sim, &params);
+        assert_eq!(en_el_mapa(&planet, primate), aparece);
+
+        // Una partida guardada antes de los linajes ocultos los recupera al seguir jugando.
+        let mut vieja = planet.clone();
+        vieja.linajes_ocultos.clear();
+        vieja.linajes_al_dia = false;
+        reponer_linajes(&mut vieja, -100.0);
+        assert!(linaje_vivo(&vieja, morganucodon));
+        assert!(vieja.linajes_al_dia);
+        // Una partida nueva no repone lo que una extinción cortó.
+        let mut nueva = planet.clone();
+        nueva.linajes_ocultos.clear();
+        reponer_linajes(&mut nueva, -100.0);
+        assert!(nueva.linajes_ocultos.is_empty());
+
+        // Con el linaje cortado, no.
+        let mut cortado = planet.clone();
+        for tile in cortado.map.iter_mut() {
+            for a in tile.animal.iter_mut() {
+                *a = None;
+            }
+        }
+        cortado.linajes_ocultos.clear();
+        cortado.cycles += 1;
+        advance(&mut cortado, &mut sim, &params);
+        assert!(!en_el_mapa(&cortado, primate));
     }
 }

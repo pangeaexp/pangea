@@ -171,6 +171,13 @@ pub enum ReportContent {
         animal: AnimalId,
     },
     EventSinCivilizacion {},
+    // Pangea: árbol evolutivo. También al final.
+    EventLinajeContinua {
+        animal: AnimalId,
+    },
+    EventLinajeCortado {
+        animal: AnimalId,
+    },
 }
 
 impl ReportContent {

@@ -34,6 +34,8 @@ impl Planet {
             stat: Stat::new(params),
             reports: Reports::default(),
             guardian: guardian::Guardian::default(),
+            linajes_ocultos: Vec::new(),
+            linajes_al_dia: true,
         };
 
         for (&kind, &n) in &start_params.space_buildings {
