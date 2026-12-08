@@ -355,7 +355,22 @@ fn history_stat(
     let mut min = f64::MAX;
     let mut max = f64::MIN;
     let history = planet.stat.history();
-    let line: plot::PlotPoints = (0..params.history.max_record)
+    // Solo los registros que existen: así la curva no cae a cero al principio de la partida
+    // (en La Tierra, tampoco los de la preparación del planeta, anteriores a −500 Ma)
+    let tierra = guardian::activo(planet);
+    let ultimo = planet.cycles - planet.cycles % params.history.interval_cycles;
+    let en_partida = |i: usize| !tierra || i as u64 * params.history.interval_cycles <= ultimo;
+    // Registros que se dibujan: de 0 (el último) a `n_registros - 1`
+    let n_registros = (0..params.history.max_record)
+        .take_while(|i| history.get(*i).is_some() && en_partida(*i))
+        .count();
+    let x_fin = (params.history.max_record - 1) as f64 * params.history.interval_cycles as f64;
+    let x_inicio = if tierra && n_registros > 1 {
+        x_fin - (n_registros - 1) as f64 * params.history.interval_cycles as f64
+    } else {
+        0.0
+    };
+    let line: plot::PlotPoints = (0..n_registros)
         .map(|i| {
             let value = item.record_to_value(history.get(i));
             if value < min {
@@ -370,7 +385,32 @@ fn history_stat(
             ]
         })
         .collect();
-    let line = plot::Line::new(line);
+    let line = plot::Line::new(line).name(t!("geologia/curva-partida"));
+
+    // En La Tierra, la curva real (registro geológico) junto a la de la partida
+    let real: Option<plot::PlotPoints> = (|| {
+        if !tierra || item.referencia_real_ma(0.0).is_none() {
+            return None;
+        }
+        let puntos: Vec<[f64; 2]> = (0..n_registros)
+            .filter_map(|i| {
+                let ciclo = ultimo.checked_sub(i as u64 * params.history.interval_cycles)?;
+                let ma = geologia::ma(ciclo);
+                if ma > 0.0 {
+                    return None;
+                }
+                let value = item.referencia_real_ma(ma)?;
+                min = min.min(value);
+                max = max.max(value);
+                Some([
+                    (params.history.max_record - i - 1) as f64
+                        * params.history.interval_cycles as f64,
+                    value,
+                ])
+            })
+            .collect();
+        (!puntos.is_empty()).then(|| puntos.into())
+    })();
 
     let item_copy = *item;
     let label_formatter = move |_s: &str, value: &plot::PlotPoint| item_copy.format_value(value.y);
@@ -393,16 +433,34 @@ fn history_stat(
         .show_x(false)
         .show_y(true)
         .auto_bounds(egui::Vec2b::new(false, true))
+        .legend(plot::Legend::default().position(plot::Corner::LeftTop))
+        .height(220.0)
         .show(ui, |plot_ui| {
             plot_ui.set_plot_bounds(plot::PlotBounds::from_min_max(
-                [0.0, min - bound_margin],
-                [
-                    (params.history.max_record - 1) as f64 * params.history.interval_cycles as f64,
-                    max + bound_margin,
-                ],
+                [x_inicio, min - bound_margin],
+                [x_fin, max + bound_margin],
             ));
-            plot_ui.line(line)
+            plot_ui.line(line);
+            if let Some(real) = real {
+                plot_ui.line(
+                    plot::Line::new(real)
+                        .name(t!("geologia/curva-real"))
+                        .color(egui::Color32::from_rgb(230, 180, 80))
+                        .style(plot::LineStyle::dashed_loose()),
+                );
+            }
         });
+
+    // En La Tierra, el tramo de tiempo que abarca la gráfica
+    if tierra && n_registros > 0 {
+        let n = n_registros.saturating_sub(1) as u64;
+        let primero = ultimo.saturating_sub(n * params.history.interval_cycles);
+        ui.label(t!(
+            "geologia/tramo-grafica";
+            desde = crate::text::fecha_ma_corta(primero),
+            hasta = crate::text::fecha_ma_corta(ultimo)
+        ));
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, AsRefStr, EnumIter)]
@@ -440,6 +498,18 @@ impl GraphItem {
                 .map(|record| record.buried_carbon as f64 / 1000.0)
                 .unwrap_or(0.0),
             Self::Population => record.map(|record| record.pop(None) as f64).unwrap_or(0.0),
+        }
+    }
+
+    /// Valor del registro geológico real hace `ma` millones de años, en las unidades del gráfico.
+    fn referencia_real_ma(&self, ma: f64) -> Option<f64> {
+        let r = naturaleza::referencia(ma);
+        match self {
+            // Presión parcial a 1 atm de presión total
+            Self::Oxygen => Some(r.o2 / 100.0),
+            Self::CarbonDioxide => Some(r.co2 * 1e-6),
+            Self::AverageAirTemperature => Some(r.temp),
+            _ => None,
         }
     }
 
