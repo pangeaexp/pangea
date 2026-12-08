@@ -127,6 +127,16 @@ fn cursor_action(
                     },
                 );
             }
+            CursorMode::Guardian(accion) => {
+                if planet.guardian_actuar(accion, p, &mut sim, &params) {
+                    update_draw.update();
+                    se_player.play(match accion {
+                        guardian::AccionGuardian::Refugio => "build",
+                        guardian::AccionGuardian::Dispersion => "spawn-animal",
+                        guardian::AccionGuardian::Alivio => "aerosol-injection",
+                    });
+                }
+            }
             CursorMode::CauseEvent(kind) => {
                 update_draw.update();
                 match kind {
@@ -193,6 +203,10 @@ pub fn cursor_mode_lack_and_cost(
         CursorMode::Civilize => {
             let cost = params.event.civilize_cost;
             cost_list.push((cost > planet.res.gene_point, Cost::GenePoint(cost)));
+        }
+        CursorMode::Guardian(accion) => {
+            let cost = accion.coste();
+            cost_list.push((cost > planet.guardian.energia, Cost::Energia(cost)));
         }
         _ => (),
     }

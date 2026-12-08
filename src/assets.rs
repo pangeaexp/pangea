@@ -418,3 +418,37 @@ fn create_assets_list(
         tile_animations,
     });
 }
+
+/// Pangea: carga los parámetros desde la carpeta assets sin Bevy, para las pruebas de simulación.
+#[cfg(test)]
+pub fn params_de_prueba() -> Params {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let leer = |p: &std::path::Path| std::fs::read_to_string(p).unwrap();
+    let mut params: Params = ron::from_str::<ParamsAsset>(&leer(&dir.join("planet.params.ron")))
+        .unwrap()
+        .0;
+    params.biomes = ron::from_str::<BiomeAssetList>(&leer(&dir.join("biomes/list.biomes.ron")))
+        .unwrap()
+        .0;
+    params.structures =
+        ron::from_str::<StructureAssetList>(&leer(&dir.join("structures/list.structures.ron")))
+            .unwrap()
+            .0;
+    for e in std::fs::read_dir(dir.join("start_planets")).unwrap() {
+        let p = e.unwrap().path();
+        if p.to_string_lossy().ends_with(".start_planet.ron") {
+            params
+                .start_planets
+                .push(ron::from_str::<StartPlanetAsset>(&leer(&p)).unwrap().0);
+        }
+    }
+    for e in std::fs::read_dir(dir.join("animals")).unwrap() {
+        let p = e.unwrap().path();
+        let nombre = p.file_name().unwrap().to_string_lossy().to_string();
+        if let Some(id) = nombre.strip_suffix(".animal.ron") {
+            let attr = ron::from_str::<AnimalAsset>(&leer(&p)).unwrap().0;
+            params.animals.insert(AnimalId::from(id).unwrap(), attr);
+        }
+    }
+    params
+}

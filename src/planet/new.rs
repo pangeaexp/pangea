@@ -33,6 +33,7 @@ impl Planet {
             civs: Civs::default(),
             stat: Stat::new(params),
             reports: Reports::default(),
+            guardian: guardian::Guardian::default(),
         };
 
         for (&kind, &n) in &start_params.space_buildings {

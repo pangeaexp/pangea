@@ -82,15 +82,12 @@ impl Report {
                 let era = t!("geologia/era", era);
                 (Notice, t!("geologia/report-era"; era = era))
             }
-            ReportContent::EventExtincionCerca { id } => {
-                let extincion = t!("geologia/extincion", id);
-                (
-                    Warn,
-                    t!("geologia/report-extincion-cerca"; extincion = extincion),
-                )
-            }
+            ReportContent::EventExtincionCerca { id } => (Warn, texto_extincion_cerca(id)),
             ReportContent::EventExtincion { id, perdidos } => {
                 (Warn, texto_extincion(id, *perdidos))
+            }
+            ReportContent::EventLleganHumanos { nombre, .. } => {
+                (Notice, t!("geologia/report-humanos"; civ = nombre))
             }
         }
     }
@@ -140,6 +137,9 @@ pub fn fecha_geologica(cycles: u64) -> String {
 /// Fecha corta en millones de años, por ejemplo «−443,8 Ma» o «+12,5 Ma».
 pub fn fecha_ma_corta(cycles: u64) -> String {
     let ma = crate::planet::geologia::ma(cycles);
+    if let Some(anos) = anos_antropoceno(cycles) {
+        return format!("+{}", t!("geologia/anos"; n = miles_es(anos)));
+    }
     let signo = if ma < -0.025 {
         "−"
     } else if ma > 0.025 {
@@ -152,6 +152,9 @@ pub fn fecha_ma_corta(cycles: u64) -> String {
 
 /// Fecha en millones de años redondeada, para la barra superior: «−334 Ma».
 pub fn fecha_ma_barra(cycles: u64) -> String {
+    if let Some(anos) = anos_antropoceno(cycles) {
+        return format!("+{}", t!("geologia/anos"; n = miles_es(anos)));
+    }
     let ma = crate::planet::geologia::ma(cycles).round();
     let signo = if ma < 0.0 {
         "−"
@@ -163,7 +166,18 @@ pub fn fecha_ma_barra(cycles: u64) -> String {
     format!("{}{} Ma", signo, ma.abs())
 }
 
+/// Años desde el presente si el ciclo está en el Antropoceno (o justo en su final).
+fn anos_antropoceno(cycles: u64) -> Option<u64> {
+    use crate::planet::geologia::*;
+    (en_antropoceno(cycles) || cycles == CICLO_FIN_ANTROPOCENO)
+        .then(|| (ma(cycles) * 1e6).round() as u64)
+}
+
 fn fecha_ma(ma: f64) -> String {
+    if ma > 0.0 && ma < 0.025 {
+        let anos = (ma * 1e6).round() as u64;
+        return t!("geologia/dentro-de-anos"; anos = miles_es(anos));
+    }
     if ma < -0.025 {
         t!("geologia/hace-ma"; ma = decimal_es(-ma))
     } else if ma > 0.025 {
@@ -193,17 +207,15 @@ pub fn capitulo(content: &ReportContent) -> (String, String) {
                 ),
             )
         }
-        ReportContent::EventExtincionCerca { id } => {
-            let extincion = t!("geologia/extincion", id);
-            (
-                t!("geologia/titulo-extincion-cerca"),
-                format!(
-                    "{}\n\n{}",
-                    t!("geologia/report-extincion-cerca"; extincion = extincion),
-                    t!("geologia/extincion-causa", id)
-                ),
-            )
-        }
+        ReportContent::EventExtincionCerca { id } => (
+            t!("geologia/titulo-extincion-cerca"),
+            format!(
+                "{}\n\n{}\n\n{}",
+                texto_extincion_cerca(id),
+                t!("geologia/extincion-causa", id),
+                t!("geologia/extincion-refugios")
+            ),
+        ),
         ReportContent::EventExtincion { id, perdidos } => (
             mayuscula_inicial(&t!("geologia/extincion", id)),
             format!(
@@ -220,6 +232,48 @@ pub fn capitulo(content: &ReportContent) -> (String, String) {
             (String::new(), report.text().1)
         }
     }
+}
+
+/// «Dentro de 2 millones de años llega la …», con el tiempo que falta de verdad (en el
+/// Antropoceno son años, no millones de años).
+fn texto_extincion_cerca(id: &str) -> String {
+    let extincion = t!("geologia/extincion", id);
+    let falta = crate::planet::geologia::extincion(id)
+        .map(crate::planet::geologia::ma_aviso)
+        .unwrap_or(2.0);
+    let tiempo = texto_tiempo(falta);
+    t!("geologia/report-extincion-cerca"; extincion = extincion, tiempo = tiempo)
+}
+
+/// «2 millones de años» o «1.000 años».
+fn texto_tiempo(ma: f64) -> String {
+    if ma >= 1.0 {
+        t!("geologia/millones-de-anos"; n = decimal_es_corto(ma))
+    } else {
+        t!("geologia/anos"; n = miles_es((ma * 1e6).round() as u64))
+    }
+}
+
+/// Número sin decimales si es entero: «2» o «2,5».
+fn decimal_es_corto(x: f64) -> String {
+    if (x - x.round()).abs() < 0.05 {
+        format!("{}", x.round())
+    } else {
+        decimal_es(x)
+    }
+}
+
+/// Entero con punto de millares: «10.000».
+fn miles_es(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn texto_extincion(id: &str, perdidos: Option<u32>) -> String {

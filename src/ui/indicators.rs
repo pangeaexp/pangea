@@ -143,6 +143,7 @@ fn cursor_mode_indicator(
             format!("settlement: {id} {age:?}")
         }
         CursorMode::CauseEvent(kind) => AsRef::<str>::as_ref(&kind).to_owned(),
+        CursorMode::Guardian(accion) => t!("guardian", accion.as_ref()),
     };
     ui.label(egui::RichText::new(text).color(egui::Color32::WHITE));
     ui.horizontal(|ui| {
@@ -160,6 +161,7 @@ fn cursor_mode_indicator(
                     textures.get("ui/icon-gene"),
                     WithUnitDisplay::GenePoint(*value).to_string(),
                 ),
+                Cost::Energia(value) => (textures.get("ui/icon-energia"), format!("{value:.0}")),
             };
             if *lack {
                 ui.add(LabelWithIcon::new(
@@ -217,6 +219,21 @@ pub fn gene_point_indicator(
     })
     .response
     .on_hover_text(t!("gene-points"));
+}
+
+/// Pangea: energía del guardián en la barra superior.
+pub fn energia_indicator(ui: &mut egui::Ui, textures: &UiTextures, planet: &Planet) {
+    use crate::planet::guardian::{ENERGIA_MAX, ENERGIA_POR_CICLO};
+    ui.horizontal(|ui| {
+        ui.image(textures.get("ui/icon-energia"));
+        ui.label(format!(
+            "{:.0}/{:.0}",
+            planet.guardian.energia.floor(),
+            ENERGIA_MAX
+        ));
+    })
+    .response
+    .on_hover_text(t!("guardian/energia"; por_ciclo = ENERGIA_POR_CICLO));
 }
 
 pub fn tile_info_indicators(

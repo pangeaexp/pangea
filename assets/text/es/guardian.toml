@@ -1,0 +1,12 @@
+[guardian]
+titulo = "Guardián de la vida"
+energia = "Energía del guardián. Se recarga sola ({$por_ciclo} por ciclo) y se gasta en refugios, dispersión y alivio climático."
+refugio = "Refugio"
+dispersion = "Dispersión"
+alivio = "Alivio climático"
+refugios-activos = "Refugios activos: {$n} de {$max}."
+
+[guardian.ayuda]
+refugio = "Protege una zona de 5×5 casillas durante 300 ciclos. Si llega una extinción, allí el golpe será cinco veces menor. Crea los refugios cuando veas el aviso de una extinción."
+dispersion = "Pulsa en una casilla con animales: se extienden hasta a 6 casillas cercanas donde pueden vivir. Sirve para cruzar un puente de tierra o recolonizar tras una extinción."
+alivio = "Pulsa en cualquier casilla del mapa. Empuja el clima de todo el planeta hacia el templado: si hace calor baja el CO₂, si hace frío lo sube, y limpia buena parte de los aerosoles."
