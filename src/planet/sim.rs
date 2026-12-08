@@ -97,7 +97,7 @@ impl Sim {
 
         for p in map_iter_idx {
             // Pangea: el calentamiento por CO₂ humano se suma aparte (ver `antropoceno`).
-            atemp[p] = planet.map[p].temp - planet.carbono_humano.calentamiento_co2();
+            atemp[p] = planet.map[p].temp - planet.carbono_humano.aplicado;
             vapor[p] = planet.map[p].vapor;
         }
 

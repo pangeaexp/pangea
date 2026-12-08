@@ -60,6 +60,7 @@ const HIDRAULICA_MAX: u8 = 12;
 const PRESION_TOTAL: f32 = 2.0;
 
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CarbonoHumano {
     /// CO₂ de origen humano que sigue en el aire, por reservorio [masa del juego].
     pub reservorios: [f32; 4],
@@ -75,6 +76,13 @@ pub struct CarbonoHumano {
     pub limpia: f32,
     /// Cuántos umbrales de `UMBRALES` se han avisado.
     pub avisados: u8,
+    /// Calentamiento que lleva ya la temperatura de las casillas (el que sumó el último cálculo
+    /// del calor) [°C]. Al cargar una partida se resta para recuperar la temperatura sin él.
+    pub aplicado: f32,
+    /// CO₂ del aire tras la última cuenta de este módulo [masa del juego]; 0 si no hay cuenta.
+    /// Si luego baja por otros sumideros (bosques, arrecifes, rocas), una parte de lo retirado
+    /// era CO₂ humano, en proporción a lo que había.
+    pub co2_contado: f32,
 }
 
 impl CarbonoHumano {
@@ -167,6 +175,9 @@ pub fn quemar_fosiles(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     for (r, f) in c.reservorios.iter_mut().zip(FRACCIONES) {
         *r += (co2 * f) as f32;
     }
+    if c.co2_contado > 0.0 {
+        c.co2_contado += co2 as f32;
+    }
     planet
         .atmo
         .release_carbon((co2 / super::atmo::CO2_CARBON_WEIGHT_RATIO as f64) as f32);
@@ -177,6 +188,16 @@ pub fn advance(planet: &mut Planet, params: &Params) {
         return;
     }
     let anos = geologia::anos_por_ciclo(planet.cycles);
+
+    // Lo que otros sumideros retiraron desde la última cuenta se lleva su parte de CO₂ humano
+    let co2 = planet.atmo.mass(GasKind::CarbonDioxide);
+    let c = &mut planet.carbono_humano;
+    if c.co2_contado > 0.0 && co2 < c.co2_contado {
+        let queda = co2 / c.co2_contado;
+        for r in c.reservorios.iter_mut() {
+            *r *= queda;
+        }
+    }
 
     // Sumideros: el océano y la tierra retiran el CO₂ añadido
     let mut retirado = 0.0;
@@ -224,6 +245,11 @@ pub fn advance(planet: &mut Planet, params: &Params) {
     }
 
     transicion(planet, anos as f32);
+    planet.carbono_humano.co2_contado = if planet.carbono_humano.exceso() > 0.0 {
+        planet.atmo.mass(GasKind::CarbonDioxide)
+    } else {
+        0.0
+    };
     let _ = params;
 }
 
