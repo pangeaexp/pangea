@@ -121,6 +121,9 @@ fn process_each_animal(
             params.sim.base_evolution_prob * (planet.state.animal_evolution as f32 / 100.0);
         if sim.rng.random_bool(evolve_prob.into())
             && let Some(evolve_to) = sim.animal_evolution_table.evolve_to(&animal.id, &mut sim.rng)
+            // Pangea: en La Tierra cada especie solo surge en su época.
+            && (!super::guardian::activo(planet)
+                || super::especies::en_su_epoca(&evolve_to, super::geologia::ma(planet.cycles)))
         {
             for &d in [Coords(0, 0)]
                 .iter()

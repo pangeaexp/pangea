@@ -131,13 +131,17 @@ fn toolbar_ui(
             .clicked()
         } | menu_clicked;
 
-        let menu_clicked =
+        // Pangea: en La Tierra el jugador no provoca catástrofes ni civiliza animales.
+        let menu_clicked = if crate::planet::guardian::activo(planet) {
+            menu_clicked
+        } else {
             egui::menu::menu_custom_button(ui, menu_button("ui/icon-action"), |ui| {
                 action_menu(ui, cursor_mode, textures, params, se_player);
             })
             .response
             .clicked()
-                | menu_clicked;
+                | menu_clicked
+        };
 
         let menu_clicked =
             egui::menu::menu_custom_button(ui, menu_button("ui/icon-layers"), |ui| {
@@ -248,26 +252,33 @@ fn toolbar_ui(
 
     // Resource indicators
     let res = ui.horizontal(|ui| {
+        // Pangea: en La Tierra solo cuenta la energía del guardián.
         if crate::planet::guardian::activo(planet) {
             super::indicators::energia_indicator(ui, textures, planet);
             ui.separator();
+        } else {
+            super::indicators::power_indicator(
+                ui,
+                textures,
+                planet.res.power,
+                planet.res.used_power,
+            );
+            ui.separator();
+            super::indicators::material_indicator(
+                ui,
+                textures,
+                planet.res.material,
+                planet.res.diff_material,
+            );
+            ui.separator();
+            super::indicators::gene_point_indicator(
+                ui,
+                textures,
+                planet.res.gene_point,
+                planet.res.diff_gene_point,
+            );
+            ui.separator();
         }
-        super::indicators::power_indicator(ui, textures, planet.res.power, planet.res.used_power);
-        ui.separator();
-        super::indicators::material_indicator(
-            ui,
-            textures,
-            planet.res.material,
-            planet.res.diff_material,
-        );
-        ui.separator();
-        super::indicators::gene_point_indicator(
-            ui,
-            textures,
-            planet.res.gene_point,
-            planet.res.diff_gene_point,
-        );
-        ui.separator();
         ui.horizontal(|ui| {
             ui.set_max_width(240.0);
             ui.add(egui::Label::new(&planet.basics.name).truncate())
@@ -347,13 +358,11 @@ fn guardian_menu(
                     );
                     ui.separator();
                     ui.label(t!("guardian/ayuda", accion.as_ref()));
-                    if accion == AccionGuardian::Refugio {
-                        ui.label(t!(
-                            "guardian/refugios-activos";
-                            n = planet.guardian.refugios.len(),
-                            max = MAX_REFUGIOS
-                        ));
-                    }
+                    ui.label(t!(
+                        "guardian/refugios-activos";
+                        n = planet.guardian.refugios.len(),
+                        max = MAX_REFUGIOS
+                    ));
                 },
             );
         }

@@ -9,6 +9,7 @@ mod civ_energy;
 mod decadence;
 mod defs;
 pub mod deriva;
+mod especies;
 mod event;
 mod exodus;
 pub mod geologia;
@@ -19,6 +20,7 @@ mod initial_conditions;
 mod map_generator;
 mod misc;
 mod monitoring;
+pub mod naturaleza;
 mod new;
 mod plague;
 mod report;
@@ -147,6 +149,8 @@ impl Planet {
             self::geologia::advance(self, sim, params);
             self::deriva::advance(self, sim, params);
             self::guardian::advance(self);
+            self::naturaleza::advance(self, sim, params);
+            self::especies::advance(self, sim, params);
         }
 
         self::atmo::sim_atmosphere(self, sim, params);
@@ -171,6 +175,10 @@ impl Planet {
         self::civ_energy::update_civ_domain(self, sim);
         self::buildings::update(self, sim, params);
 
+        // Pangea: en La Tierra el Sol se vuelve más brillante con el tiempo.
+        if guardian::activo(self) {
+            self.state.solar_power_multiplier *= naturaleza::multiplicador_sol(self.cycles);
+        }
         self.state.solar_power = self.basics.solar_constant * self.state.solar_power_multiplier;
 
         // Add gene point based on planet biomass

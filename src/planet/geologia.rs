@@ -318,19 +318,15 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
         Causa::Humana => perdida_humana(planet, sim),
         _ => e.perdida,
     };
-    // Los refugios del guardián reciben solo una parte del golpe.
-    let protegidas = super::guardian::casillas_protegidas(planet);
+    // Los arrecifes y bosques reforzados por el guardián reciben solo una parte del golpe.
+    let golpe = super::guardian::golpe_por_casilla(planet);
 
     // Golpe directo a la vida
     let mut antes = 0u32;
     let mut perdidos = 0u32;
     let mut carbono_liberado = 0.0;
     for p in planet.map.iter_idx() {
-        let perdida = if protegidas[p] {
-            perdida_base * super::guardian::GOLPE_EN_REFUGIO
-        } else {
-            perdida_base
-        };
+        let perdida = perdida_base * golpe[p];
         let tile = &mut planet.map[p];
         for animal in tile.animal.iter_mut() {
             if animal.is_some() {
@@ -390,9 +386,9 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
             planet.atmo.aerosol += 0.2;
         }
         Causa::Calor => {
-            // CO₂ de los volcanes del supercontinente y un Sol un 2 % más brillante.
+            // CO₂ de los volcanes del supercontinente. El Sol más brillante ya lo pone
+            // naturaleza::multiplicador_sol.
             escalar_gas(planet, GasKind::CarbonDioxide, 2.5);
-            planet.basics.solar_constant *= 1.02;
         }
     }
 
@@ -479,6 +475,9 @@ fn llegan_humanos(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             ids.first().copied()
         });
     let Some(id) = id else {
+        planet
+            .reports
+            .append(planet.cycles, ReportContent::EventSinCivilizacion {});
         return;
     };
     let attr = &params.animals[&id];
@@ -497,6 +496,9 @@ fn llegan_humanos(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         })
         .collect();
     if candidatas.is_empty() {
+        planet
+            .reports
+            .append(planet.cycles, ReportContent::EventSinCivilizacion {});
         return;
     }
 
@@ -678,11 +680,13 @@ mod tests {
             })
             .unwrap();
         planet.guardian.energia = guardian::ENERGIA_MAX;
-        assert!(planet.guardian_actuar(AccionGuardian::Refugio, p, &mut sim, &params));
+        // Solo se refuerza un bosque donde lo hay
+        planet.map[p].biome = Biome::Desert;
+        assert!(!planet.guardian_actuar(AccionGuardian::Bosque, p, &mut sim, &params));
+        planet.map[p].biome = Biome::TemperateForest;
+        assert!(planet.guardian_actuar(AccionGuardian::Bosque, p, &mut sim, &params));
         assert_eq!(planet.guardian.refugios.len(), 1);
-        assert!(planet.guardian_actuar(AccionGuardian::Alivio, p, &mut sim, &params));
-        assert!(planet.guardian.energia < 30.0);
-        assert!(!planet.guardian_actuar(AccionGuardian::Refugio, p, &mut sim, &params));
+        assert_eq!(planet.guardian.energia, guardian::ENERGIA_MAX - 30.0);
 
         // Sexta extinción: el golpe directo, dentro y fuera del refugio
         let sexta = extincion("sexta").unwrap();
@@ -702,7 +706,10 @@ mod tests {
         assert!((25..=85).contains(&perdidos), "{perdidos}");
         assert!(dentro0 > 0.0);
         assert!(dentro0 >= 20.0, "{dentro0}");
-        assert!(dentro1 / dentro0 > fuera1 / fuera0 + 0.1);
+        assert!(dentro1 > 0.0 && fuera1 < fuera0);
+        let golpe = guardian::golpe_por_casilla(&planet);
+        assert_eq!(golpe[p], guardian::GOLPE_EN_REFUGIO);
+        assert_eq!(golpe.iter().filter(|g| **g < 1.0).count(), 25);
 
         // Y por el reloj: llega en su ciclo con su informe
         planet.cycles = ciclo_de(sexta.ma) - 1;
@@ -710,33 +717,40 @@ mod tests {
         assert!(planet.reports.iter().any(|r| matches!(&r.content,
             ReportContent::EventExtincion { id, .. } if id == "sexta")));
 
-        // Dispersión desde una casilla con animales
-        planet.guardian.energia = guardian::ENERGIA_MAX;
-        // Comida en tierra firme para que los destinos tengan capacidad
-        for tile in planet.map.iter_mut() {
-            if tile.biome.is_land() {
-                tile.biomass = params.sim.animal_cap_max_biomass;
-            }
-        }
-        let antes = contar(&planet, true) + contar(&planet, false);
-        let origenes: Vec<Coords> = planet
+        // Turbera: entierra biomasa
+        let q = planet
             .map
             .iter_idx()
-            .filter(|&q| planet.map[q].animal.iter().any(|a| a.is_some()))
-            .collect();
-        let hecho = origenes
-            .into_iter()
-            .any(|q| planet.guardian_actuar(AccionGuardian::Dispersion, q, &mut sim, &params));
-        assert!(hecho);
-        assert!(contar(&planet, true) + contar(&planet, false) > antes);
-        assert!(planet.guardian.energia < guardian::ENERGIA_MAX);
+            .find(|&q| planet.map[q].biome.is_land() && !protegidas[q])
+            .unwrap();
+        planet.map[q].biomass = 10.0;
+        planet.map[q].rainfall = 1500.0;
+        planet.guardian.energia = guardian::ENERGIA_MAX;
+        assert!(planet.guardian_actuar(AccionGuardian::Turbera, q, &mut sim, &params));
+        let enterrado = planet.map[q].buried_carbon;
+        guardian::advance(&mut planet);
+        assert!(planet.map[q].biomass < 10.0);
+        assert!(planet.map[q].buried_carbon > enterrado);
+
+        // Arrecife: solo en mar cálido y fértil; retira CO₂
+        let m = planet
+            .map
+            .iter_idx()
+            .find(|&m| planet.map[m].biome.is_sea())
+            .unwrap();
+        planet.map[m].fertility = 0.0;
+        assert!(!planet.guardian_actuar(AccionGuardian::Arrecife, m, &mut sim, &params));
+        planet.map[m].fertility = 40.0;
+        planet.map[m].sea_temp = 298.0;
+        assert!(planet.guardian_actuar(AccionGuardian::Arrecife, m, &mut sim, &params));
+        let co2 = planet.atmo.mass(GasKind::CarbonDioxide);
+        guardian::advance(&mut planet);
+        assert!(planet.atmo.mass(GasKind::CarbonDioxide) < co2);
 
         // Las extinciones futuras se aplican sin fallar
-        let sol = planet.basics.solar_constant;
         for id in ["impacto-futuro", "anoxia-atlantico", "calor-pangea-2"] {
             extinguir(&mut planet, &mut sim, &params, extincion(id).unwrap());
         }
-        assert!(planet.basics.solar_constant > sol);
 
         // Una partida guardada sin guardián (antes de este cambio) carga con el valor por defecto
         planet.guardian = guardian::Guardian {
@@ -753,5 +767,83 @@ mod tests {
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
         assert_eq!(vieja.guardian.energia, guardian::ENERGIA_INICIAL);
         assert_eq!(vieja.cycles, planet.cycles);
+    }
+
+    /// Recorrido largo de La Tierra sin jugador: imprime O₂, CO₂, temperatura, biomasa y animales
+    /// cada 10 millones de años. `cargo test recorrido -- --ignored --nocapture`
+    /// (PANGEA_HASTA = ciclo final, por defecto el presente).
+    #[test]
+    #[ignore]
+    fn recorrido() {
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(super::super::deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let mut sim = Sim::new(&planet, &params);
+        let hasta: u64 = std::env::var("PANGEA_HASTA")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(CICLO_PRESENTE);
+        let t0 = std::time::Instant::now();
+        eprintln!(
+            "ciclo\tMa\tperiodo\tO2kPa\tCO2Pa\tT°C\tbiomasaGt\tenterradoGt\tanimales\tasent\ttierra%"
+        );
+        while planet.cycles < hasta {
+            planet.advance(&mut sim, &params);
+            sim.capitulos.clear();
+            if planet.cycles % 200 == 0 {
+                let animales: usize = planet
+                    .map
+                    .iter()
+                    .map(|t| t.animal.iter().flatten().count())
+                    .sum();
+                let asent = planet
+                    .map
+                    .iter()
+                    .filter(|t| matches!(t.structure, Some(Structure::Settlement(_))))
+                    .count();
+                let tierra = planet.map.iter().filter(|t| t.biome.is_land()).count() as f32
+                    / planet.n_tile() as f32
+                    * 100.0;
+                eprintln!(
+                    "{}\t{:.0}\t{}\t{:.1}\t{:.0}\t{:.1}\t{:.0}\t{:.0}\t{}\t{}\t{:.0}",
+                    planet.cycles,
+                    ma(planet.cycles),
+                    periodo(ma(planet.cycles)).id,
+                    planet.atmo.partial_pressure(GasKind::Oxygen) * 101.325,
+                    planet.atmo.partial_pressure(GasKind::CarbonDioxide) * 101325.0,
+                    planet.stat.average_air_temp - KELVIN_CELSIUS,
+                    planet.stat.sum_biomass / 1e3,
+                    planet.stat.sum_buried_carbon / 1e3,
+                    animales,
+                    asent,
+                    tierra,
+                );
+            }
+        }
+        let mut biomas: std::collections::BTreeMap<String, usize> = Default::default();
+        let (mut fert, mut lluvia, mut n) = (0.0, 0.0, 0.0);
+        for t in planet.map.iter() {
+            *biomas.entry(t.biome.as_ref().to_string()).or_default() += 1;
+            if t.biome.is_land() {
+                fert += t.fertility;
+                lluvia += t.rainfall;
+                n += 1.0;
+            }
+        }
+        let mar: f32 = planet
+            .map
+            .iter()
+            .filter(|t| t.biome.is_sea())
+            .map(|t| t.fertility)
+            .sum::<f32>()
+            / planet.map.iter().filter(|t| t.biome.is_sea()).count().max(1) as f32;
+        eprintln!("biomas {biomas:?}");
+        eprintln!(
+            "tierra: fertilidad media {:.1}, lluvia media {:.0}; mar: fertilidad media {mar:.1}; N2 {:.2} atm",
+            fert / n,
+            lluvia / n,
+            planet.atmo.partial_pressure(GasKind::Nitrogen)
+        );
+        eprintln!("{:?}", t0.elapsed());
     }
 }
