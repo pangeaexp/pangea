@@ -78,6 +78,8 @@ pub struct Sim {
     /// Pangea: true mientras Planet::new prepara el planeta. Esos ciclos no cuentan para el reloj
     /// geológico ni para la deriva, porque después planet.cycles vuelve a 0.
     pub preparando: bool,
+    /// Pangea: especies con descendientes por llegar que estaban en el mapa el ciclo anterior.
+    pub con_descendencia: Vec<AnimalId>,
 }
 
 impl Sim {
@@ -133,6 +135,7 @@ impl Sim {
             animal_evolution_table: AnimalEvolutionTable::new(params),
             capitulos: Vec::new(),
             preparando: false,
+            con_descendencia: Vec::new(),
         }
     }
 

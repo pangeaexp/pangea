@@ -320,6 +320,7 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
     };
     // Los linajes que siguen sin especie visible también sufren el golpe.
     super::especies::golpe_a_linajes_ocultos(planet, sim, perdida_base);
+    let con_descendencia = super::especies::en_el_mapa_con_descendencia(planet);
     // Los arrecifes y bosques reforzados por el guardián reciben solo una parte del golpe.
     let golpe = super::guardian::golpe_por_casilla(planet);
 
@@ -348,6 +349,7 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
         tile.buried_carbon += carbono * 0.5;
     }
     planet.atmo.release_carbon(carbono_liberado);
+    super::especies::rescatar_linajes(planet, sim, &con_descendencia, perdida_base);
 
     // Causa, traducida a las palancas del clima
     match e.causa {
@@ -418,24 +420,17 @@ fn perdida_humana(planet: &Planet, sim: &Sim) -> f32 {
     (0.35 + 0.5 * fraccion).min(0.85)
 }
 
-/// Settlements que reciben los humanos al llegar el Antropoceno.
-const ASENTAMIENTOS_HUMANOS: usize = 8;
-
-/// Empieza el Antropoceno. Si ya hay una civilización, se convierte en la humanidad y sube a la
-/// edad industrial. Si no la hay, la humanidad aparece a partir del animal de tierra con más
-/// población, con varios asentamientos industriales en tierra firme habitable.
-fn llegan_humanos(planet: &mut Planet, sim: &mut Sim, params: &Params) {
+/// Empieza el Antropoceno. La humanidad no se crea aquí: tiene que haber salido de la evolución
+/// (ver `especies::civilizacion_humana`). Si existe, sus asentamientos pasan a la edad industrial.
+/// Ese salto es un puente hasta que las edades avancen solas con sus hitos reales (fase 4 del
+/// plan); sin él, el Antropoceno llegaría con la humanidad en la Edad de Piedra.
+fn llegan_humanos(planet: &mut Planet, _sim: &mut Sim, params: &Params) {
     let industrial = CivilizationAge::Industrial;
     let pop_industrial = params.sim.settlement_init_pop[industrial as usize];
+    let id = AnimalId::from(super::especies::HUMANO).unwrap();
 
-    // Civilización existente con más asentamientos
-    let mut cuenta: FnvHashMap<AnimalId, u32> = FnvHashMap::default();
-    for tile in planet.map.iter() {
-        if let Some(Structure::Settlement(s)) = &tile.structure {
-            *cuenta.entry(s.id).or_default() += 1;
-        }
-    }
-    if let Some((&id, _)) = cuenta.iter().max_by_key(|(id, n)| (**n, **id)) {
+    super::especies::civilizacion_humana(planet, params);
+    if planet.civs.contains_key(&id) {
         for tile in planet.map.iter_mut() {
             if let Some(Structure::Settlement(s)) = &mut tile.structure
                 && s.id == id
@@ -450,86 +445,16 @@ fn llegan_humanos(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             planet.cycles,
             ReportContent::EventLleganHumanos { id, nombre },
         );
-        return;
-    }
-
-    // Animal de tierra con más población; si no hay ninguno, el primero de tierra por nombre.
-    let mut poblacion: FnvHashMap<AnimalId, f32> = FnvHashMap::default();
-    for tile in planet.map.iter() {
-        for a in tile.animal.iter().flatten() {
-            if matches!(params.animals[&a.id].habitat, AnimalHabitat::Land) {
-                *poblacion.entry(a.id).or_default() += a.n;
-            }
-        }
-    }
-    // Si la evolución ha llegado a los humanos, son ellos.
-    let humano = AnimalId::from("humano").unwrap();
-    let id = poblacion
-        .contains_key(&humano)
-        .then_some(humano)
-        .or_else(|| {
-            poblacion
-                .iter()
-                .max_by(|a, b| a.1.total_cmp(b.1).then(b.0.cmp(a.0)))
-                .map(|(id, _)| *id)
-        })
-        .or_else(|| {
-            let mut ids: Vec<_> = params
-                .animals
-                .iter()
-                .filter(|(_, attr)| matches!(attr.habitat, AnimalHabitat::Land))
-                .map(|(id, _)| *id)
-                .collect();
-            ids.sort();
-            ids.first().copied()
-        });
-    let Some(id) = id else {
+    } else if super::especies::linaje_vivo(planet, id) {
+        // Hay humanos, pero en ningún sitio pueden formar una civilización (aire o clima).
         planet
             .reports
             .append(planet.cycles, ReportContent::EventSinCivilizacion {});
-        return;
-    };
-    let attr = &params.animals[&id];
-
-    // Casillas de tierra libres donde ese animal puede vivir por temperatura y oxígeno. Si no
-    // hay ninguna (por ejemplo, sin oxígeno en el aire), la humanidad no llega a aparecer.
-    let edad_bonus = params.sim.civ_temp_bonus[industrial as usize];
-    let mut candidatas: Vec<Coords> = planet
-        .map
-        .iter_idx()
-        .filter(|&p| {
-            let tile = &planet.map[p];
-            tile.biome.is_land()
-                && tile.structure.is_none()
-                && super::animal::calc_cap_by_atmo_temp(planet, p, attr, params, edad_bonus) > 0.5
-        })
-        .collect();
-    if candidatas.is_empty() {
+    } else {
         planet
             .reports
-            .append(planet.cycles, ReportContent::EventSinCivilizacion {});
-        return;
+            .append(planet.cycles, ReportContent::EventSinHumanos {});
     }
-
-    let nombre = t!("geologia/humanidad");
-    planet.civs.entry(id).or_default().name = Some(nombre.clone());
-    for _ in 0..ASENTAMIENTOS_HUMANOS {
-        if candidatas.is_empty() {
-            break;
-        }
-        let i = sim.rng.random_range(0..candidatas.len());
-        let p = candidatas.swap_remove(i);
-        planet.map[p].structure = Some(Structure::Settlement(Settlement {
-            id,
-            age: industrial,
-            pop: pop_industrial,
-            ..Default::default()
-        }));
-    }
-    planet.reports.append(
-        planet.cycles,
-        ReportContent::EventLleganHumanos { id, nombre },
-    );
 }
 
 fn escalar_gas(planet: &mut Planet, kind: GasKind, factor: f32) {
@@ -628,8 +553,8 @@ mod tests {
         let energia = planet.guardian.energia;
         assert!(energia > guardian::ENERGIA_INICIAL);
 
-        // Siembra animales de tierra en toda la tierra firme para la prueba
-        let zorro = AnimalId::from("fox").unwrap();
+        // Siembra humanos en toda la tierra firme para la prueba
+        let zorro = AnimalId::from("humano").unwrap();
         for tile in planet.map.iter_mut() {
             if tile.biome.is_land() {
                 tile.animal[params.animals[&zorro].size as usize] = Some(Animal {
@@ -661,7 +586,13 @@ mod tests {
         sim.capitulos.clear();
         planet.advance(&mut sim, &params);
         assert_eq!(planet.cycles, CICLO_PRESENTE);
-        assert!(!planet.civs.is_empty(), "llegan los humanos");
+        let humano = AnimalId::from("humano").unwrap();
+        assert!(
+            planet.civs.contains_key(&humano),
+            "los humanos forman su civilización"
+        );
+        assert!(planet.map.iter().any(|t| matches!(t.structure,
+            Some(Structure::Settlement(s)) if s.id == humano && s.age == CivilizationAge::Industrial)));
         let asentamientos = planet
             .map
             .iter()

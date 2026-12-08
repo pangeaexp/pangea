@@ -216,12 +216,21 @@ pub const ESPECIES: &[Especie] = &[
     },
 ];
 
+/// La especie que forma la civilización de La Tierra.
+pub const HUMANO: &str = "humano";
+/// Capacidad mínima (aire y temperatura) de una casilla para que los humanos funden allí su
+/// civilización.
+const CAPACIDAD_CIVILIZACION: f32 = 0.3;
+
 /// Millones de años tras su fecha en los que una especie puede aparecer si aún no existe.
 const VENTANA_APARICION: f64 = 5.0;
 /// Casillas donde aparece una especie nueva.
 const CASILLAS_APARICION: usize = 6;
-/// Poblaciones máximas con las que empieza un linaje oculto.
-const MAX_POBLACIONES_OCULTAS: u32 = 30;
+/// Poblaciones con las que empieza un linaje oculto. Un linaje oculto es un grupo de muchas
+/// especies (los sinápsidos tras Dimetrodon, los pequeños mamíferos del Mesozoico…), así que
+/// aguanta mejor que una sola especie: con la Gran Mortandad (96 % de pérdida) se corta en
+/// menos de 2 partidas de cada 100.
+const MAX_POBLACIONES_OCULTAS: u32 = 100;
 /// Distancia (en casillas) al antepasado a la que aparece una especie que desciende de él.
 const DISTANCIA_ANTEPASADO: i32 = 2;
 
@@ -292,6 +301,83 @@ pub fn golpe_a_linajes_ocultos(planet: &mut Planet, sim: &mut Sim, perdida: f32)
     }
 }
 
+/// Especies del mapa que aún tienen descendientes por llegar.
+pub fn en_el_mapa_con_descendencia(planet: &Planet) -> Vec<AnimalId> {
+    let ma = geologia::ma(planet.cycles);
+    ESPECIES
+        .iter()
+        .filter(|e| {
+            descendientes(e.id).any(|d| d.desde.max(geologia::MA_INICIO) + VENTANA_APARICION > ma)
+        })
+        .map(|e| AnimalId::from(e.id).unwrap())
+        .filter(|&id| en_el_mapa(planet, id))
+        .collect()
+}
+
+/// Una especie del juego representa a todo su grupo. Si una extinción borra del mapa a una
+/// especie que aún tiene descendientes por llegar, su grupo no desaparece entero: sigue como
+/// linaje oculto con las poblaciones que sobreviven al golpe, como los linajes ocultos.
+pub fn rescatar_linajes(planet: &mut Planet, sim: &mut Sim, antes: &[AnimalId], perdida: f32) {
+    for &id in antes {
+        if linaje_vivo(planet, id) {
+            continue;
+        }
+        // Ya decidido aquí: que no lo vuelva a rescatar `advance` en este ciclo.
+        sim.con_descendencia.retain(|&x| x != id);
+        let poblaciones = (0..MAX_POBLACIONES_OCULTAS)
+            .filter(|_| !sim.rng.random_bool(perdida.clamp(0.0, 1.0) as f64))
+            .count() as u32;
+        if poblaciones > 0 {
+            planet.linajes_ocultos.push(LinajeOculto { id, poblaciones });
+            planet.reports.append(
+                planet.cycles,
+                ReportContent::EventLinajeContinua { animal: id },
+            );
+        } else {
+            planet.reports.append(
+                planet.cycles,
+                ReportContent::EventLinajeCortado { animal: id },
+            );
+        }
+    }
+}
+
+/// Los humanos viven desde su origen en grupos con herramientas de piedra, fuego y lenguaje: son
+/// la Edad de Piedra del juego. Cuando hay humanos y aún no tienen civilización, la forman en la
+/// casilla donde son más numerosos, si allí pueden vivir. Si su civilización desaparece pero
+/// quedan humanos, vuelve a formarse.
+pub fn civilizacion_humana(planet: &mut Planet, params: &Params) {
+    let id = AnimalId::from(HUMANO).unwrap();
+    if planet.civs.contains_key(&id) {
+        return;
+    }
+    let Some(attr) = params.animals.get(&id) else {
+        return;
+    };
+    let size = attr.size as usize;
+    let bonus = params.sim.civ_temp_bonus[CivilizationAge::Stone as usize];
+    let mejor = planet
+        .map
+        .iter_idx()
+        .filter(|&p| planet.map[p].structure.is_none() && planet.map[p].biome.is_land())
+        // Solo donde hoy se puede vivir: las poblaciones de animales se actualizan cada pocos
+        // ciclos y pueden quedar en casillas que ya no tienen aire o clima para ellas.
+        .filter(|&p| {
+            super::animal::calc_cap_by_atmo_temp(planet, p, attr, params, bonus)
+                > CAPACIDAD_CIVILIZACION
+        })
+        .filter_map(|p| {
+            planet.map[p].animal[size]
+                .filter(|a| a.id == id)
+                .map(|a| (p, a.n))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    let Some((p, _)) = mejor else {
+        return;
+    };
+    super::civ::civilize_animal(planet, params, p, id, false);
+}
+
 /// Partidas guardadas antes de los linajes ocultos: no los tienen, y sin ellos los descendientes
 /// de una especie que ya se acabó no aparecerían nunca. Se reponen, con todas sus poblaciones,
 /// los linajes que en su fecha seguirían ocultos, porque esas partidas no podían cortarlos.
@@ -325,16 +411,16 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         let Some(hasta) = e.hasta else { continue };
         if ma_antes < hasta && ma >= hasta {
             let id = AnimalId::from(e.id).unwrap();
-            let mut poblaciones = 0;
+            let mut habia = false;
             for tile in planet.map.iter_mut() {
                 for a in tile.animal.iter_mut() {
                     if a.is_some_and(|a| a.id == id) {
                         *a = None;
-                        poblaciones += 1;
+                        habia = true;
                     }
                 }
             }
-            if poblaciones == 0 {
+            if !habia {
                 continue;
             }
             // Si quedan descendientes por llegar, el linaje sigue en especies que no se ven.
@@ -342,7 +428,7 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
                 planet.linajes_ocultos.retain(|l| l.id != id);
                 planet.linajes_ocultos.push(LinajeOculto {
                     id,
-                    poblaciones: poblaciones.min(MAX_POBLACIONES_OCULTAS),
+                    poblaciones: MAX_POBLACIONES_OCULTAS,
                 });
                 planet.reports.append(
                     planet.cycles,
@@ -361,6 +447,22 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     planet
         .linajes_ocultos
         .retain(|l| fin_linaje_oculto(l.id.as_str()) > ma);
+
+    // Una especie que desaparece del mapa sin extinción (por el clima o la competencia) antes de
+    // que lleguen sus descendientes: su grupo sigue en otras especies, como pasó en la historia
+    // real. Solo las extinciones pueden cortar un linaje.
+    let anteriores = std::mem::take(&mut sim.con_descendencia);
+    for id in anteriores {
+        if !linaje_vivo(planet, id) && fin_linaje_oculto(id.as_str()) > ma {
+            planet.linajes_ocultos.push(LinajeOculto {
+                id,
+                poblaciones: MAX_POBLACIONES_OCULTAS,
+            });
+        }
+    }
+    sim.con_descendencia = en_el_mapa_con_descendencia(planet);
+
+    civilizacion_humana(planet, params);
 
     // Especies que aparecen desde su antepasado
     for e in ESPECIES {
@@ -525,6 +627,60 @@ mod tests {
         assert_eq!(evoluciona_a("morganucodon", -100.0, &mut rng), None);
     }
 
+    /// Solo los humanos forman civilización en La Tierra, y la forman al aparecer.
+    #[test]
+    fn civilizacion_de_los_humanos() {
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(super::super::deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let humano = AnimalId::from(HUMANO).unwrap();
+        let zorro = AnimalId::from("fox").unwrap();
+        let tierra: Vec<Coords> = planet
+            .map
+            .iter_idx()
+            .filter(|&p| planet.map[p].biome.is_land())
+            .take(2)
+            .collect();
+        let size = params.animals[&humano].size as usize;
+        planet.map[tierra[0]].animal[size] = Some(Animal {
+            id: zorro,
+            n: 1.0,
+            evo_exp: 0.0,
+        });
+        civilizacion_humana(&mut planet, &params);
+        assert!(planet.civs.is_empty(), "sin humanos no hay civilización");
+        planet.map[tierra[1]].animal[size] = Some(Animal {
+            id: humano,
+            n: 1.0,
+            evo_exp: 0.0,
+        });
+        // Donde hace un frío que no pueden soportar, no la forman
+        planet.map[tierra[1]].temp = 200.0;
+        civilizacion_humana(&mut planet, &params);
+        assert!(planet.civs.is_empty());
+        // Con clima templado y aire respirable, sí
+        planet.map[tierra[1]].temp = 293.0;
+        let (lo, hi) = params.sim.livable_oxygen_range[size];
+        let o2 = planet.atmo.partial_pressure(GasKind::Oxygen);
+        let masa = planet.atmo.mass(GasKind::Oxygen);
+        planet
+            .atmo
+            .set_mass(GasKind::Oxygen, masa * (lo + hi) / 2.0 / o2);
+        let mut sim = Sim::new(&planet, &params);
+        super::super::atmo::sim_atmosphere(&mut planet, &mut sim, &params);
+        civilizacion_humana(&mut planet, &params);
+        assert!(planet.civs.contains_key(&humano));
+        assert_eq!(planet.civs.len(), 1);
+        // Solo una vez
+        civilizacion_humana(&mut planet, &params);
+        let asentamientos = planet
+            .map
+            .iter()
+            .filter(|t| matches!(t.structure, Some(Structure::Settlement(_))))
+            .count();
+        assert_eq!(asentamientos, 1);
+    }
+
     /// Un linaje sin especie visible sigue vivo hasta que aparecen sus descendientes, y una
     /// extinción puede cortarlo.
     #[test]
@@ -550,6 +706,23 @@ mod tests {
                 });
             }
         }
+        // Una extinción que la borra del mapa antes de su final deja el linaje oculto.
+        let mut borrada = planet.clone();
+        borrada.cycles = geologia::ciclo_de(-201.0);
+        let antes = en_el_mapa_con_descendencia(&borrada);
+        assert!(antes.contains(&morganucodon));
+        for tile in borrada.map.iter_mut() {
+            tile.animal[size] = None;
+        }
+        rescatar_linajes(&mut borrada, &mut sim, &antes, 0.5);
+        assert!(linaje_vivo(&borrada, morganucodon));
+        let mut borrada = planet.clone();
+        for tile in borrada.map.iter_mut() {
+            tile.animal[size] = None;
+        }
+        rescatar_linajes(&mut borrada, &mut sim, &antes, 1.0);
+        assert!(!linaje_vivo(&borrada, morganucodon));
+
         planet.cycles = geologia::ciclo_de(-180.0) - 1;
         planet.cycles += 1;
         advance(&mut planet, &mut sim, &params);

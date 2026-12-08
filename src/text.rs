@@ -89,6 +89,7 @@ impl Report {
             ReportContent::EventLleganHumanos { nombre, .. } => {
                 (Notice, t!("geologia/report-humanos"; civ = nombre))
             }
+            ReportContent::EventSinHumanos {} => (Warn, t!("geologia/report-sin-humanos")),
             ReportContent::EventSinCivilizacion {} => {
                 (Warn, t!("geologia/report-sin-civilizacion"))
             }
