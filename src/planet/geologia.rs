@@ -768,15 +768,16 @@ mod tests {
         };
         planet.linajes_ocultos.clear();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 14 campos; los dos últimos son guardian ([0.0f32, []]) y
-        // linajes_ocultos ([]).
-        assert_eq!(datos[0], 0x9e);
-        assert!(datos.ends_with(&[0x90]));
+        // Planet es un array de 15 campos; los tres últimos son guardian ([0.0f32, []]),
+        // linajes_ocultos ([]) y linajes_al_dia (true).
+        assert_eq!(datos[0], 0x9f);
+        assert!(datos.ends_with(&[0x90, 0xc3]));
         // Sin linajes ocultos (partidas del PR 12 al 14)
-        datos.truncate(datos.len() - 1);
+        datos.truncate(datos.len() - 2);
         datos[0] = 0x9d;
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
         assert!(vieja.linajes_ocultos.is_empty());
+        assert!(!vieja.linajes_al_dia);
         assert_eq!(vieja.cycles, planet.cycles);
         // Sin guardián (antes del PR 12)
         let cola = [0x92, 0xca, 0, 0, 0, 0, 0x90];

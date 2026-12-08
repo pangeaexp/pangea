@@ -292,11 +292,32 @@ pub fn golpe_a_linajes_ocultos(planet: &mut Planet, sim: &mut Sim, perdida: f32)
     }
 }
 
+/// Partidas guardadas antes de los linajes ocultos: no los tienen, y sin ellos los descendientes
+/// de una especie que ya se acabó no aparecerían nunca. Se reponen, con todas sus poblaciones,
+/// los linajes que en su fecha seguirían ocultos, porque esas partidas no podían cortarlos.
+pub fn reponer_linajes(planet: &mut Planet, ma: f64) {
+    if planet.linajes_al_dia {
+        return;
+    }
+    planet.linajes_al_dia = true;
+    for e in ESPECIES {
+        let Some(hasta) = e.hasta else { continue };
+        let id = AnimalId::from(e.id).unwrap();
+        if ma >= hasta && fin_linaje_oculto(e.id) > ma && !linaje_vivo(planet, id) {
+            planet.linajes_ocultos.push(LinajeOculto {
+                id,
+                poblaciones: MAX_POBLACIONES_OCULTAS,
+            });
+        }
+    }
+}
+
 pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     if !guardian::activo(planet) {
         return;
     }
     let ma = geologia::ma(planet.cycles);
+    reponer_linajes(planet, ma);
     let ma_antes = geologia::ma(planet.cycles.saturating_sub(1));
 
     // Linajes que se acaban
@@ -559,6 +580,19 @@ mod tests {
         }
         advance(&mut planet, &mut sim, &params);
         assert_eq!(en_el_mapa(&planet, primate), aparece);
+
+        // Una partida guardada antes de los linajes ocultos los recupera al seguir jugando.
+        let mut vieja = planet.clone();
+        vieja.linajes_ocultos.clear();
+        vieja.linajes_al_dia = false;
+        reponer_linajes(&mut vieja, -100.0);
+        assert!(linaje_vivo(&vieja, morganucodon));
+        assert!(vieja.linajes_al_dia);
+        // Una partida nueva no repone lo que una extinción cortó.
+        let mut nueva = planet.clone();
+        nueva.linajes_ocultos.clear();
+        reponer_linajes(&mut nueva, -100.0);
+        assert!(nueva.linajes_ocultos.is_empty());
 
         // Con el linaje cortado, no.
         let mut cortado = planet.clone();
