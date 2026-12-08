@@ -147,6 +147,11 @@ pub fn migrar_reloj(planet: &mut Planet) {
         // Lo que le quedaba, en ciclos, se mantiene.
         r.hasta = planet.cycles + r.hasta.saturating_sub(antes);
     }
+    if planet.cycles != antes {
+        // Las muestras de la historia se fechan contando hacia atrás desde el ciclo actual: con el
+        // reloj nuevo caerían en fechas que no son las suyas.
+        planet.stat.clear_history();
+    }
     planet.reloj = RELOJ_ACTUAL;
 }
 
@@ -797,30 +802,40 @@ mod tests {
             refugios: Vec::new(),
         };
         planet.linajes_ocultos.clear();
+        planet.temperaturas_recientes.clear();
         let datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 16 campos; los cuatro últimos son guardian ([0.0f32, []]),
-        // linajes_ocultos ([]), linajes_al_dia (true) y reloj (1).
-        assert_eq!(datos[..3], [0xdc, 0, 16]);
-        assert!(datos.ends_with(&[0x90, 0xc3, 0x01]));
+        // Planet es un array de 17 campos; los cinco últimos son guardian ([0.0f32, []]),
+        // linajes_ocultos ([]), linajes_al_dia (true), reloj (1) y temperaturas_recientes ([]).
+        assert_eq!(datos[..3], [0xdc, 0, 17]);
+        assert!(datos.ends_with(&[0x90, 0xc3, 0x01, 0x90]));
         let cuerpo = &datos[3..];
         let con_campos = |n: u8, quitar: usize| {
-            let mut d = vec![0x90 | n];
+            let mut d = if n < 16 {
+                vec![0x90 | n]
+            } else {
+                vec![0xdc, 0, n]
+            };
             d.extend_from_slice(&cuerpo[..cuerpo.len() - quitar]);
             d
         };
-        // Sin reloj (partidas hasta el PR 17): se convierte el ciclo por la fecha
-        let mut vieja: Planet = rmp_serde::from_slice(&con_campos(15, 1)).unwrap();
+        // Sin temperaturas recientes (partidas del PR 18 antes de guardarlas)
+        let vieja: Planet = rmp_serde::from_slice(&con_campos(16, 1)).unwrap();
+        assert!(vieja.temperaturas_recientes.is_empty());
+        // Sin reloj (partidas hasta el PR 17): se convierte el ciclo por la fecha y se vacía la
+        // historia de estadísticas, cuyas fechas dependían del reloj anterior
+        let mut vieja: Planet = rmp_serde::from_slice(&con_campos(15, 2)).unwrap();
         assert_eq!(vieja.reloj, 0);
         vieja.cycles = 10_000; // el presente con el reloj anterior
         migrar_reloj(&mut vieja);
         assert_eq!(vieja.cycles, CICLO_PRESENTE);
+        assert!(vieja.stat.history().is_empty());
         assert_eq!(vieja.reloj, RELOJ_ACTUAL);
         vieja.cycles = 5_000; // antes del Cuaternario no cambia
         vieja.reloj = 0;
         migrar_reloj(&mut vieja);
         assert_eq!(vieja.cycles, 5_000);
         // Sin linajes ocultos (partidas del PR 12 al 14)
-        let mut datos = con_campos(13, 3);
+        let mut datos = con_campos(13, 4);
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
         assert!(vieja.linajes_ocultos.is_empty());
         assert!(!vieja.linajes_al_dia);

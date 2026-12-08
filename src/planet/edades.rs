@@ -61,9 +61,10 @@ pub fn condicion(edad: CivilizationAge) -> Condicion {
 }
 
 /// Guarda la temperatura media del ciclo para medir la estabilidad del clima.
-pub fn registrar_temperatura(planet: &Planet, sim: &mut Sim) {
-    let t = &mut sim.temperaturas_recientes;
-    t.push_back(planet.stat.average_air_temp);
+pub fn registrar_temperatura(planet: &mut Planet) {
+    let temp = planet.stat.average_air_temp;
+    let t = &mut planet.temperaturas_recientes;
+    t.push_back(temp);
     while t.len() > CICLOS_ESTABILIDAD {
         t.pop_front();
     }
@@ -94,7 +95,7 @@ fn cerca(planet: &Planet, sim: &Sim, p: Coords, f: impl Fn(&Tile) -> bool) -> bo
 
 pub fn se_cumple(c: Condicion, planet: &Planet, sim: &Sim, p: Coords, params: &Params) -> bool {
     match c {
-        Condicion::ClimaEstable => clima_estable(planet, &sim.temperaturas_recientes),
+        Condicion::ClimaEstable => clima_estable(planet, &planet.temperaturas_recientes),
         Condicion::Bosques => cerca(planet, sim, p, |t| {
             matches!(
                 t.biome,

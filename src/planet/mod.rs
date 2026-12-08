@@ -151,6 +151,10 @@ pub struct Planet {
     /// `geologia::migrar_reloj`).
     #[serde(default)]
     pub reloj: u8,
+    /// Temperatura media de los últimos ciclos (ver `edades::clima_estable`). Se guarda con la
+    /// partida para que cargarla no reinicie la cuenta de estabilidad del clima.
+    #[serde(default)]
+    pub temperaturas_recientes: std::collections::VecDeque<f32>,
 }
 
 impl Planet {
@@ -177,7 +181,7 @@ impl Planet {
         self::civ::sim_civs(self, sim, params);
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
-        self::edades::registrar_temperatura(self, sim);
+        self::edades::registrar_temperatura(self);
     }
 
     /// Update after user action without advance the cycle
