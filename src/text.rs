@@ -90,6 +90,10 @@ impl Report {
                 (Notice, t!("geologia/report-humanos"; civ = nombre))
             }
             ReportContent::EventSinHumanos {} => (Warn, t!("geologia/report-sin-humanos")),
+            ReportContent::EventPresenteSinIndustria { edad } => (
+                Notice,
+                t!("geologia/report-presente-sin-industria"; edad = t!("age", edad)),
+            ),
             ReportContent::EventSinCivilizacion {} => {
                 (Warn, t!("geologia/report-sin-civilizacion"))
             }
@@ -150,49 +154,56 @@ pub fn fecha_geologica(cycles: u64) -> String {
     )
 }
 
-/// Fecha corta en millones de años, por ejemplo «−443,8 Ma» o «+12,5 Ma».
+/// Fecha corta en millones de años, por ejemplo «−443,8 Ma» o «+12,5 Ma». En los últimos y los
+/// próximos 25.000 años, en años: «−5.300 años».
 pub fn fecha_ma_corta(cycles: u64) -> String {
     let ma = crate::planet::geologia::ma(cycles);
-    if let Some(anos) = anos_antropoceno(cycles) {
-        return format!("+{}", t!("geologia/anos"; n = miles_es(anos)));
+    if let Some(anos) = fecha_en_anos(ma) {
+        return anos;
     }
-    let signo = if ma < -0.025 {
-        "−"
-    } else if ma > 0.025 {
-        "+"
-    } else {
-        ""
-    };
-    format!("{}{} Ma", signo, decimal_es(ma.abs()))
+    format!("{}{} Ma", signo(ma), decimal_es(ma.abs()))
 }
 
-/// Fecha en millones de años redondeada, para la barra superior: «−334 Ma».
+/// Fecha para la barra superior: «−334 Ma», con un decimal por debajo de 10 millones de años
+/// («−2,6 Ma») y en años cerca del presente.
 pub fn fecha_ma_barra(cycles: u64) -> String {
-    if let Some(anos) = anos_antropoceno(cycles) {
-        return format!("+{}", t!("geologia/anos"; n = miles_es(anos)));
+    let ma = crate::planet::geologia::ma(cycles);
+    if let Some(anos) = fecha_en_anos(ma) {
+        return anos;
     }
-    let ma = crate::planet::geologia::ma(cycles).round();
-    let signo = if ma < 0.0 {
+    if ma.abs() < 10.0 {
+        format!("{}{} Ma", signo(ma), decimal_es(ma.abs()))
+    } else {
+        format!("{}{} Ma", signo(ma), ma.abs().round())
+    }
+}
+
+fn signo(ma: f64) -> &'static str {
+    if ma < 0.0 {
         "−"
     } else if ma > 0.0 {
         "+"
     } else {
         ""
-    };
-    format!("{}{} Ma", signo, ma.abs())
+    }
 }
 
-/// Años desde el presente si el ciclo está en el Antropoceno (o justo en su final).
-fn anos_antropoceno(cycles: u64) -> Option<u64> {
-    use crate::planet::geologia::*;
-    (en_antropoceno(cycles) || cycles == CICLO_FIN_ANTROPOCENO)
-        .then(|| (ma(cycles) * 1e6).round() as u64)
+/// «−5.300 años» o «+120 años» si la fecha está a menos de 25.000 años del presente.
+fn fecha_en_anos(ma: f64) -> Option<String> {
+    (ma.abs() < 0.025).then(|| {
+        let anos = (ma.abs() * 1e6).round() as u64;
+        format!("{}{}", signo(ma), t!("geologia/anos"; n = miles_es(anos)))
+    })
 }
 
 fn fecha_ma(ma: f64) -> String {
     if ma > 0.0 && ma < 0.025 {
         let anos = (ma * 1e6).round() as u64;
         return t!("geologia/dentro-de-anos"; anos = miles_es(anos));
+    }
+    if ma < 0.0 && ma > -0.025 {
+        let anos = (-ma * 1e6).round() as u64;
+        return t!("geologia/hace-anos"; anos = miles_es(anos));
     }
     if ma < -0.025 {
         t!("geologia/hace-ma"; ma = decimal_es(-ma))

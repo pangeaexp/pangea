@@ -9,6 +9,7 @@ mod civ_energy;
 mod decadence;
 mod defs;
 pub mod deriva;
+pub mod edades;
 mod especies;
 mod event;
 mod exodus;
@@ -146,6 +147,10 @@ pub struct Planet {
     /// que debería haber en su fecha (ver `especies::reponer_linajes`).
     #[serde(default)]
     pub linajes_al_dia: bool,
+    /// Versión del reloj geológico (0: partidas sin tramos en el Cuaternario; ver
+    /// `geologia::migrar_reloj`).
+    #[serde(default)]
+    pub reloj: u8,
 }
 
 impl Planet {
@@ -172,6 +177,7 @@ impl Planet {
         self::civ::sim_civs(self, sim, params);
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
+        self::edades::registrar_temperatura(self, sim);
     }
 
     /// Update after user action without advance the cycle

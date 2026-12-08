@@ -80,6 +80,8 @@ pub struct Sim {
     pub preparando: bool,
     /// Pangea: especies con descendientes por llegar que estaban en el mapa el ciclo anterior.
     pub con_descendencia: Vec<AnimalId>,
+    /// Pangea: temperatura media de los últimos ciclos (ver `edades::clima_estable`).
+    pub temperaturas_recientes: std::collections::VecDeque<f32>,
 }
 
 impl Sim {
@@ -136,6 +138,7 @@ impl Sim {
             capitulos: Vec::new(),
             preparando: false,
             con_descendencia: Vec::new(),
+            temperaturas_recientes: Default::default(),
         }
     }
 

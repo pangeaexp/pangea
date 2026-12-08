@@ -1,0 +1,167 @@
+//! Edades de la civilización humana de La Tierra con sus hitos reales.
+//!
+//! En gaia-maker una civilización avanza de edad por una experiencia tecnológica que crece con la
+//! población. En La Tierra cada asentamiento acumula años de desarrollo, y solo los acumula
+//! mientras se cumple la condición natural de la edad siguiente y el asentamiento crece o se
+//! mantiene. Los años que hacen falta son los que pasaron en la historia real entre un hito y el
+//! siguiente; si las condiciones fallan (clima inestable, sin bosques, sin carbón al alcance, la
+//! población en declive), la edad siguiente se retrasa o no llega.
+//!
+//! - Edad de Piedra → Bronce: la agricultura necesita un clima estable, como el del Holoceno
+//!   (Richerson, Boyd y Bettinger, 2001). Empezó hace unos 11.700 años y el bronce llegó hacia el
+//!   3300 a. C.: 6.400 años.
+//! - Bronce → Hierro: fundir hierro pide carbón vegetal, y por tanto bosques cerca. Hacia el
+//!   1200 a. C.: 2.100 años.
+//! - Hierro → Industrial: la máquina de vapor quema carbón, el carbono enterrado de los bosques y
+//!   turberas antiguos. Hacia 1760: 2.960 años.
+//! - Industrial → Atómica: 1945, 185 años.
+//! - Atómica → Espacial: el Sputnik, 1957, 12 años.
+//!
+//! El juego no simula los ciclos glaciares del Cuaternario, así que la parte real de la
+//! estabilidad del clima viene de la reconstrucción: antes del Holoceno el clima cambiaba de
+//! siglo en siglo. La partida añade la suya: si su temperatura media oscila, tampoco hay
+//! agricultura.
+
+use super::*;
+use num_traits::FromPrimitive;
+use std::collections::VecDeque;
+
+/// Inicio del Holoceno [Ma]: desde entonces el clima real es estable.
+pub const MA_HOLOCENO: f64 = -0.0117;
+/// Ciclos de temperatura media que se miran para saber si el clima de la partida es estable.
+pub const CICLOS_ESTABILIDAD: usize = 20;
+/// Oscilación máxima de la temperatura media [K] en esos ciclos para que el clima sea estable.
+pub const OSCILACION_MAXIMA: f32 = 1.5;
+/// Distancia [casillas] a la que un asentamiento encuentra bosques o carbón.
+const DISTANCIA_RECURSOS: i32 = 2;
+/// Años de retroceso, por año de declive, de un asentamiento que decae.
+const RETROCESO: f32 = 0.5;
+/// Años de retroceso acumulados con los que un asentamiento pierde su edad.
+const PERDER_EDAD: f32 = -500.0;
+
+/// Años de desarrollo que necesita un asentamiento de cada edad para pasar a la siguiente.
+pub const ANOS_EDAD: [f32; CivilizationAge::LEN - 1] = [6_400.0, 2_100.0, 2_960.0, 185.0, 12.0];
+
+/// Condición natural para pasar de la edad `edad` a la siguiente.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Condicion {
+    ClimaEstable,
+    Bosques,
+    Carbon,
+    Ninguna,
+}
+
+pub fn condicion(edad: CivilizationAge) -> Condicion {
+    match edad {
+        CivilizationAge::Stone => Condicion::ClimaEstable,
+        CivilizationAge::Bronze => Condicion::Bosques,
+        CivilizationAge::Iron => Condicion::Carbon,
+        _ => Condicion::Ninguna,
+    }
+}
+
+/// Guarda la temperatura media del ciclo para medir la estabilidad del clima.
+pub fn registrar_temperatura(planet: &Planet, sim: &mut Sim) {
+    let t = &mut sim.temperaturas_recientes;
+    t.push_back(planet.stat.average_air_temp);
+    while t.len() > CICLOS_ESTABILIDAD {
+        t.pop_front();
+    }
+}
+
+/// true si el clima de la partida no ha oscilado en los últimos ciclos y el real era estable.
+pub fn clima_estable(planet: &Planet, temperaturas: &VecDeque<f32>) -> bool {
+    if geologia::ma(planet.cycles) < MA_HOLOCENO || temperaturas.len() < CICLOS_ESTABILIDAD {
+        return false;
+    }
+    let max = temperaturas.iter().copied().fold(f32::MIN, f32::max);
+    let min = temperaturas.iter().copied().fold(f32::MAX, f32::min);
+    max - min <= OSCILACION_MAXIMA
+}
+
+fn cerca(planet: &Planet, sim: &Sim, p: Coords, f: impl Fn(&Tile) -> bool) -> bool {
+    for dy in -DISTANCIA_RECURSOS..=DISTANCIA_RECURSOS {
+        for dx in -DISTANCIA_RECURSOS..=DISTANCIA_RECURSOS {
+            if let Some(q) = sim.convert_p_cyclic(p + Coords::new(dx, dy))
+                && f(&planet.map[q])
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn se_cumple(c: Condicion, planet: &Planet, sim: &Sim, p: Coords, params: &Params) -> bool {
+    match c {
+        Condicion::ClimaEstable => clima_estable(planet, &sim.temperaturas_recientes),
+        Condicion::Bosques => cerca(planet, sim, p, |t| {
+            matches!(
+                t.biome,
+                Biome::BorealForest | Biome::TemperateForest | Biome::TropicalRainforest
+            )
+        }),
+        Condicion::Carbon => cerca(planet, sim, p, |t| {
+            t.biome.is_land() && t.buried_carbon > params.sim.buried_carbon_energy_threshold
+        }),
+        Condicion::Ninguna => true,
+    }
+}
+
+/// Avance de edad de un asentamiento de La Tierra. Devuelve la edad nueva si cambia.
+pub fn avanzar(
+    settlement: &mut Settlement,
+    planet: &Planet,
+    sim: &Sim,
+    p: Coords,
+    params: &Params,
+    normalized_pop: f32,
+) -> Option<CivilizationAge> {
+    let age = settlement.age as usize;
+    let anos = geologia::anos_por_ciclo(planet.cycles) as f32;
+    let crece = matches!(
+        settlement.state,
+        SettlementState::Growing | SettlementState::Stable
+    ) && normalized_pop >= 0.99;
+
+    if !crece {
+        settlement.tech_exp -= anos * RETROCESO;
+    } else if age < CivilizationAge::LEN - 1
+        && se_cumple(condicion(settlement.age), planet, sim, p, params)
+    {
+        settlement.tech_exp += anos;
+    }
+
+    if age < CivilizationAge::LEN - 1 && settlement.tech_exp >= ANOS_EDAD[age] {
+        settlement.age = CivilizationAge::from_usize(age + 1).unwrap();
+        // Los años que sobran cuentan para la edad siguiente.
+        settlement.tech_exp -= ANOS_EDAD[age];
+        // Cada edad sostiene más gente en el mismo lugar (la agricultura, el arado, la
+        // industria): el asentamiento empieza la nueva con la población propia de ella.
+        settlement.pop = settlement
+            .pop
+            .max(params.sim.settlement_init_pop[settlement.age as usize]);
+        settlement.change_state(SettlementState::Growing);
+        Some(settlement.age)
+    } else if age > 0 && settlement.tech_exp < PERDER_EDAD {
+        settlement.age = CivilizationAge::from_usize(age - 1).unwrap();
+        settlement.tech_exp = 0.0;
+        Some(settlement.age)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Los años que separan los hitos suman lo que pasó desde el inicio del Holoceno hasta el
+    /// Sputnik (1957, 68 años antes del presente del juego, 2025).
+    #[test]
+    fn anos_de_la_historia() {
+        let total: f32 = ANOS_EDAD.iter().sum();
+        assert_eq!(total, 11_657.0);
+        assert!((-MA_HOLOCENO * 1e6 - total as f64 - 68.0).abs() < 50.0);
+    }
+}

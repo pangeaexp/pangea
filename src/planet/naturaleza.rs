@@ -146,11 +146,7 @@ pub fn multiplicador_sol(cycles: u64) -> f32 {
 
 /// Fracción de un ciclo normal (50.000 años) que dura este ciclo.
 fn duracion_relativa(cycles: u64) -> f64 {
-    if geologia::en_antropoceno(cycles) {
-        geologia::MA_POR_CICLO_ANTROPOCENO / geologia::MA_POR_CICLO
-    } else {
-        1.0
-    }
+    geologia::ma_por_ciclo(cycles) / geologia::MA_POR_CICLO
 }
 
 /// Las primeras plantas terrestres (esporas de hepáticas, Ordovícico medio).

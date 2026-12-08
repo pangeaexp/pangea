@@ -47,7 +47,11 @@ pub fn sim_civs(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         }
 
         // Tech exp
-        if planet.cycles % params.sim.advance_tech_interval_cycles == 0 {
+        // Pangea: en La Tierra los años de desarrollo se cuentan en cada ciclo, para que los
+        // hitos de pocos años (la era atómica, el Sputnik) no se retrasen por el intervalo.
+        if super::guardian::activo(planet) {
+            edad_tierra(&mut settlement, planet, sim, p, params);
+        } else if planet.cycles % params.sim.advance_tech_interval_cycles == 0 {
             tech_exp(&mut settlement, planet, p, params);
         }
 
@@ -308,6 +312,40 @@ fn tech_exp(settlement: &mut Settlement, planet: &mut Planet, p: Coords, params:
         settlement.age = CivilizationAge::from_usize(age - 1).unwrap();
         settlement.tech_exp = 0.0;
         settlement.change_state(SettlementState::Stable);
+    }
+}
+
+/// Pangea: en La Tierra las edades avanzan con sus hitos reales (ver `edades`).
+fn edad_tierra(
+    settlement: &mut Settlement,
+    planet: &mut Planet,
+    sim: &Sim,
+    p: Coords,
+    params: &Params,
+) {
+    let antes = settlement.age;
+    let normalized_pop = settlement.pop / params.sim.settlement_init_pop[antes as usize];
+    let Some(new_age) = super::edades::avanzar(settlement, planet, sim, p, params, normalized_pop)
+    else {
+        return;
+    };
+    if new_age < antes {
+        settlement.change_state(SettlementState::Stable);
+        return;
+    }
+    let name = planet.civ_name(settlement.id);
+    let civ = planet.civs.get_mut(&settlement.id).unwrap();
+    if civ.most_advanced_age < new_age {
+        civ.most_advanced_age = new_age;
+        planet.reports.append(
+            planet.cycles,
+            ReportContent::EventCivAdvance {
+                id: settlement.id,
+                name,
+                age: new_age,
+                pos: p,
+            },
+        );
     }
 }
 

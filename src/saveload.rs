@@ -94,7 +94,8 @@ pub fn load_from(save_state: &SaveState, auto: bool, n: u32) -> Result<(Planet, 
         data.version,
         data.time.0
     );
-    let planet = rmp_serde::from_slice(&data.planet_data)?;
+    let mut planet: Planet = rmp_serde::from_slice(&data.planet_data)?;
+    crate::planet::geologia::migrar_reloj(&mut planet);
     Ok((planet, data.metadata))
 }
 
