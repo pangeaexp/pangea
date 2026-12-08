@@ -218,6 +218,9 @@ pub const ESPECIES: &[Especie] = &[
 
 /// La especie que forma la civilización de La Tierra.
 pub const HUMANO: &str = "humano";
+/// Capacidad mínima (aire y temperatura) de una casilla para que los humanos funden allí su
+/// civilización.
+const CAPACIDAD_CIVILIZACION: f32 = 0.3;
 
 /// Millones de años tras su fecha en los que una especie puede aparecer si aún no existe.
 const VENTANA_APARICION: f64 = 5.0;
@@ -319,6 +322,8 @@ pub fn rescatar_linajes(planet: &mut Planet, sim: &mut Sim, antes: &[AnimalId], 
         if linaje_vivo(planet, id) {
             continue;
         }
+        // Ya decidido aquí: que no lo vuelva a rescatar `advance` en este ciclo.
+        sim.con_descendencia.retain(|&x| x != id);
         let poblaciones = (0..MAX_POBLACIONES_OCULTAS)
             .filter(|_| !sim.rng.random_bool(perdida.clamp(0.0, 1.0) as f64))
             .count() as u32;
@@ -350,10 +355,17 @@ pub fn civilizacion_humana(planet: &mut Planet, params: &Params) {
         return;
     };
     let size = attr.size as usize;
+    let bonus = params.sim.civ_temp_bonus[CivilizationAge::Stone as usize];
     let mejor = planet
         .map
         .iter_idx()
         .filter(|&p| planet.map[p].structure.is_none() && planet.map[p].biome.is_land())
+        // Solo donde hoy se puede vivir: las poblaciones de animales se actualizan cada pocos
+        // ciclos y pueden quedar en casillas que ya no tienen aire o clima para ellas.
+        .filter(|&p| {
+            super::animal::calc_cap_by_atmo_temp(planet, p, attr, params, bonus)
+                > CAPACIDAD_CIVILIZACION
+        })
         .filter_map(|p| {
             planet.map[p].animal[size]
                 .filter(|a| a.id == id)
@@ -435,6 +447,20 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     planet
         .linajes_ocultos
         .retain(|l| fin_linaje_oculto(l.id.as_str()) > ma);
+
+    // Una especie que desaparece del mapa sin extinción (por el clima o la competencia) antes de
+    // que lleguen sus descendientes: su grupo sigue en otras especies, como pasó en la historia
+    // real. Solo las extinciones pueden cortar un linaje.
+    let anteriores = std::mem::take(&mut sim.con_descendencia);
+    for id in anteriores {
+        if !linaje_vivo(planet, id) && fin_linaje_oculto(id.as_str()) > ma {
+            planet.linajes_ocultos.push(LinajeOculto {
+                id,
+                poblaciones: MAX_POBLACIONES_OCULTAS,
+            });
+        }
+    }
+    sim.con_descendencia = en_el_mapa_con_descendencia(planet);
 
     civilizacion_humana(planet, params);
 
@@ -628,6 +654,20 @@ mod tests {
             n: 1.0,
             evo_exp: 0.0,
         });
+        // Donde hace un frío que no pueden soportar, no la forman
+        planet.map[tierra[1]].temp = 200.0;
+        civilizacion_humana(&mut planet, &params);
+        assert!(planet.civs.is_empty());
+        // Con clima templado y aire respirable, sí
+        planet.map[tierra[1]].temp = 293.0;
+        let (lo, hi) = params.sim.livable_oxygen_range[size];
+        let o2 = planet.atmo.partial_pressure(GasKind::Oxygen);
+        let masa = planet.atmo.mass(GasKind::Oxygen);
+        planet
+            .atmo
+            .set_mass(GasKind::Oxygen, masa * (lo + hi) / 2.0 / o2);
+        let mut sim = Sim::new(&planet, &params);
+        super::super::atmo::sim_atmosphere(&mut planet, &mut sim, &params);
         civilizacion_humana(&mut planet, &params);
         assert!(planet.civs.contains_key(&humano));
         assert_eq!(planet.civs.len(), 1);
