@@ -172,6 +172,22 @@ const FERTILIDAD_COLONIZADA: f32 = 5.0;
 /// y, desde el Devónico, con bosques. En gaia-maker la fertilidad solo crece a partir de casillas
 /// vecinas fértiles o de biomasa (el jugador la ponía con edificios), así que sin esto el planeta
 /// se quedaría sin vida.
+/// Tope de fertilidad de la tierra firme según la época, solo en La Tierra:
+/// sin suelo antes de las plantas terrestres y limitado antes de los bosques.
+pub fn tope_fertilidad_tierra(planet: &Planet) -> Option<f32> {
+    if !guardian::activo(planet) {
+        return None;
+    }
+    let ma = geologia::ma(planet.cycles);
+    if ma < MA_PLANTAS_TERRESTRES {
+        Some(0.0)
+    } else if ma < MA_BOSQUES {
+        Some(FERTILIDAD_SIN_BOSQUES)
+    } else {
+        None
+    }
+}
+
 fn formar_suelo(planet: &mut Planet, sim: &mut Sim, params: &Params, dt: f32) {
     let ma = geologia::ma(planet.cycles);
     let plantas = ma >= MA_PLANTAS_TERRESTRES;
@@ -272,6 +288,41 @@ mod tests {
         assert!((brillo_sol(0.0) - 1.0).abs() < 1e-9);
         assert!((brillo_sol(-500.0) - 0.958).abs() < 0.002);
         assert!((brillo_sol(250.0) - 1.022).abs() < 0.002);
+    }
+
+    #[test]
+    fn sin_suelo_en_tierra_antes_de_las_plantas() {
+        use crate::planet::{Sim, start_planet_to_start_params};
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(super::super::deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let mut sim = Sim::new(&planet, &params);
+        // Mar muy fértil junto a la costa: no debe pasar suelo a la tierra antes de −470 Ma
+        for tile in planet.map.iter_mut() {
+            tile.fertility = if tile.biome.is_sea() { 100.0 } else { 0.0 };
+        }
+        // Solo la simulación de biomas, sin deriva: la costa no se mueve
+        for _ in 0..200 {
+            // Clima templado y húmedo para que el suelo pudiera crecer
+            for p in planet.map.iter_idx() {
+                planet.map[p].temp = 293.0;
+                sim.humidity[p] = 1000.0;
+            }
+            super::super::biome::sim_biome(&mut planet, &mut sim, &params);
+            for tile in planet.map.iter_mut() {
+                if tile.biome.is_sea() {
+                    tile.fertility = 100.0;
+                }
+            }
+        }
+        assert!(geologia::ma(planet.cycles) < MA_PLANTAS_TERRESTRES);
+        let max = planet
+            .map
+            .iter()
+            .filter(|t| t.biome.is_land())
+            .map(|t| t.fertility)
+            .fold(0.0f32, f32::max);
+        assert_eq!(max, 0.0);
     }
 
     #[test]
