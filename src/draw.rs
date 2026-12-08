@@ -534,8 +534,8 @@ fn spawn_refugio_meshes(
         .get_or_insert_with(|| {
             (
                 meshes.add(Mesh::from(Rectangle::new(TILE_SIZE, TILE_SIZE))),
-                materials.add(Color::srgba(0.2, 0.95, 0.35, 0.08)),
-                materials.add(Color::srgba(0.2, 0.95, 0.35, 0.22)),
+                materials.add(Color::srgba(0.2, 0.95, 0.35, 0.03)),
+                materials.add(Color::srgba(0.2, 0.95, 0.35, 0.1)),
             )
         })
         .clone();
