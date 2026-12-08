@@ -1021,6 +1021,8 @@ pub enum Cost {
     Power(f32, u32),
     Material(f32),
     GenePoint(f32),
+    /// Pangea: energía del guardián
+    Energia(f32),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

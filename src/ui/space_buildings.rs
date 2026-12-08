@@ -294,6 +294,7 @@ impl CannotBuildReason {
                         Cost::Power(_, _) => "ui/icon-power",
                         Cost::Material(_) => "ui/icon-material",
                         Cost::GenePoint(_) => "ui/icon-gene",
+                        Cost::Energia(_) => "ui/icon-energia",
                     };
                     ui.image(textures.get(image));
                 });

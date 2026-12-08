@@ -54,6 +54,7 @@ impl Resources {
                 assert!(self.gene_point >= value);
                 self.gene_point -= value;
             }
+            Cost::Energia(_) => todo!(),
         }
     }
 
@@ -62,6 +63,7 @@ impl Resources {
             Cost::Power(value, _) => self.surplus_power() > value,
             Cost::Material(value) => self.material >= value,
             Cost::GenePoint(value) => self.gene_point >= value,
+            Cost::Energia(_) => false,
         }
     }
 }

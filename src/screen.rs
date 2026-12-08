@@ -42,6 +42,8 @@ pub enum CursorMode {
     ChangeHeight(f32),
     PlaceSettlement(AnimalId, CivilizationAge),
     CauseEvent(CauseEventKind),
+    /// Pangea: acción del guardián
+    Guardian(guardian::AccionGuardian),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, EnumIter, AsRefStr)]

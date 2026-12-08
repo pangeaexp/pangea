@@ -115,12 +115,21 @@ fn toolbar_ui(
 
         ui.add(egui::Separator::default().spacing(2.0).vertical());
 
-        let menu_clicked = egui::menu::menu_custom_button(ui, menu_button("ui/icon-build"), |ui| {
-            build_menu(ui, cursor_mode, textures, params, se_player);
-        })
-        .response
-        .clicked()
-            | menu_clicked;
+        // Pangea: en La Tierra el menú del guardián sustituye al de edificios.
+        let menu_clicked = if crate::planet::guardian::activo(planet) {
+            egui::menu::menu_custom_button(ui, menu_button("ui/icon-guardian"), |ui| {
+                guardian_menu(ui, cursor_mode, textures, planet, se_player);
+            })
+            .response
+            .on_hover_text(t!("guardian/titulo"))
+            .clicked()
+        } else {
+            egui::menu::menu_custom_button(ui, menu_button("ui/icon-build"), |ui| {
+                build_menu(ui, cursor_mode, textures, params, se_player);
+            })
+            .response
+            .clicked()
+        } | menu_clicked;
 
         let menu_clicked =
             egui::menu::menu_custom_button(ui, menu_button("ui/icon-action"), |ui| {
@@ -239,6 +248,10 @@ fn toolbar_ui(
 
     // Resource indicators
     let res = ui.horizontal(|ui| {
+        if crate::planet::guardian::activo(planet) {
+            super::indicators::energia_indicator(ui, textures, planet);
+            ui.separator();
+        }
         super::indicators::power_indicator(ui, textures, planet.res.power, planet.res.used_power);
         ui.separator();
         super::indicators::material_indicator(
@@ -298,6 +311,59 @@ fn build_menu(
             );
         }
         ui.end_row();
+    }
+}
+
+fn guardian_menu(
+    ui: &mut egui::Ui,
+    cursor_mode: &mut CursorMode,
+    textures: &UiTextures,
+    planet: &Planet,
+    se_player: &SoundEffectPlayer,
+) {
+    use crate::planet::guardian::{AccionGuardian, MAX_REFUGIOS};
+    let pos_tooltip = ui.response().rect.right_top() + egui::Vec2::new(16.0, 0.0);
+    for accion in AccionGuardian::iter() {
+        let response = ui.button(t!("guardian", accion.as_ref()));
+        if response.clicked() {
+            *cursor_mode = CursorMode::Guardian(accion);
+            ui.close_menu();
+            se_player.play("select-item");
+        }
+        if response.hovered() {
+            egui::containers::show_tooltip_at(
+                &response.ctx,
+                response.layer_id,
+                response.id,
+                pos_tooltip,
+                |ui| {
+                    ui.set_max_width(super::HELP_TOOLTIP_WIDTH);
+                    ui.label(egui::RichText::new(t!("cost")).strong());
+                    label_with_icon(
+                        ui,
+                        textures,
+                        "ui/icon-energia",
+                        format!("{:.0}", accion.coste()),
+                    );
+                    ui.separator();
+                    ui.label(t!("guardian/ayuda", accion.as_ref()));
+                    if accion == AccionGuardian::Refugio {
+                        ui.label(t!(
+                            "guardian/refugios-activos";
+                            n = planet.guardian.refugios.len(),
+                            max = MAX_REFUGIOS
+                        ));
+                    }
+                },
+            );
+        }
+        ui.end_row();
+    }
+    ui.separator();
+    if ui.button(t!("demolition")).clicked() {
+        *cursor_mode = CursorMode::Demolition;
+        ui.close_menu();
+        se_player.play("select-item");
     }
 }
 

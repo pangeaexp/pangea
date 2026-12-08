@@ -13,6 +13,7 @@ mod event;
 mod exodus;
 pub mod geologia;
 mod geological_event;
+pub mod guardian;
 mod heat_transfer;
 mod initial_conditions;
 mod map_generator;
@@ -131,6 +132,10 @@ pub struct Planet {
     pub civs: Civs,
     pub stat: Stat,
     pub reports: Reports,
+    /// Pangea: energía y refugios del guardián. Va al final y con valor por defecto para que las
+    /// partidas guardadas antes sigan cargando.
+    #[serde(default)]
+    pub guardian: guardian::Guardian,
 }
 
 impl Planet {
@@ -141,6 +146,7 @@ impl Planet {
         if !sim.preparando {
             self::geologia::advance(self, sim, params);
             self::deriva::advance(self, sim, params);
+            self::guardian::advance(self);
         }
 
         self::atmo::sim_atmosphere(self, sim, params);

@@ -209,7 +209,7 @@ pub fn calc_cap_by_atmo_temp(
     cap_temp * cap_oxygen
 }
 
-fn calc_cap(planet: &Planet, p: Coords, attr: &AnimalAttr, params: &Params) -> f32 {
+pub(super) fn calc_cap(planet: &Planet, p: Coords, attr: &AnimalAttr, params: &Params) -> f32 {
     let tile = &planet.map[p];
 
     if !attr.habitat.match_biome(tile.biome) {

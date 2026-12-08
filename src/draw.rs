@@ -79,6 +79,7 @@ impl Plugin for DrawPlugin {
                     spawn_animal_textures,
                     spawn_tile_animation_textures,
                     spawn_overlay_meshes,
+                    spawn_refugio_meshes,
                 )
                     .in_set(GameSystemSet::Draw)
                     .run_if(in_state(GameState::Running)),
@@ -505,6 +506,65 @@ fn spawn_overlay_meshes(
             ))
             .id();
         mesh_entities.push(id);
+    }
+}
+
+/// Pangea: los refugios del guardián se ven como un velo verde sobre sus casillas, con el
+/// borde más marcado.
+fn spawn_refugio_meshes(
+    mut commands: Commands,
+    update_draw: Res<UpdateDraw>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    in_screen_tile_range: Res<InScreenTileRange>,
+    planet: Res<Planet>,
+    mut recursos: Local<Option<(Handle<Mesh>, Handle<ColorMaterial>, Handle<ColorMaterial>)>>,
+    mut entidades: Local<Vec<Entity>>,
+) {
+    if !update_draw.need_update {
+        return;
+    }
+    for entity in entidades.drain(..) {
+        commands.entity(entity).despawn();
+    }
+    if planet.guardian.refugios.is_empty() {
+        return;
+    }
+    let (mesh, velo, borde) = recursos
+        .get_or_insert_with(|| {
+            (
+                meshes.add(Mesh::from(Rectangle::new(TILE_SIZE, TILE_SIZE))),
+                materials.add(Color::srgba(0.2, 0.95, 0.35, 0.03)),
+                materials.add(Color::srgba(0.2, 0.95, 0.35, 0.1)),
+            )
+        })
+        .clone();
+    let protegidas = guardian::casillas_protegidas(&planet);
+    let size = planet.map.size();
+    for p_screen in RectIter::new(in_screen_tile_range.from, in_screen_tile_range.to) {
+        let p = coord_rotation_x(size, p_screen);
+        if !protegidas[p] {
+            continue;
+        }
+        let es_borde = Direction::FOUR_DIRS.iter().any(|d| {
+            let q = coord_rotation_x(size, p_screen + d.as_coords());
+            !planet.map.in_range(q) || !protegidas[q]
+        });
+        let x = p_screen.0 as f32 * TILE_SIZE + TILE_SIZE / 2.0;
+        let y = p_screen.1 as f32 * TILE_SIZE + TILE_SIZE / 2.0;
+        let material = if es_borde {
+            borde.clone()
+        } else {
+            velo.clone()
+        };
+        let id = commands
+            .spawn((
+                Mesh2d(mesh.clone()),
+                MeshMaterial2d(material),
+                Transform::from_xyz(x, y, 290.0),
+            ))
+            .id();
+        entidades.push(id);
     }
 }
 

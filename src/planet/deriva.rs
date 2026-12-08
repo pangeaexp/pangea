@@ -401,7 +401,7 @@ mod tests {
     fn presente_es_el_mapa_actual() {
         let c = coberturas(0.0, 128, 64);
         // Centro de África (lat ~0, lon ~20) es tierra; centro del Pacífico (0, −140) es mar.
-        assert!(c[(71, 31)].n > 0);
-        assert_eq!(c[(14, 31)].n, 0);
+        assert!(c[Coords::new(71, 31)].n > 0);
+        assert_eq!(c[Coords::new(14, 31)].n, 0);
     }
 }

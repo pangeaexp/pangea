@@ -162,6 +162,11 @@ pub enum ReportContent {
         /// Porcentaje de poblaciones de animales perdidas; None si no había animales
         perdidos: Option<u32>,
     },
+    // Pangea: Antropoceno. También al final.
+    EventLleganHumanos {
+        id: AnimalId,
+        nombre: String,
+    },
 }
 
 impl ReportContent {
