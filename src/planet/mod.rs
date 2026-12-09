@@ -7,6 +7,7 @@ mod biome;
 mod buildings;
 mod civ;
 mod civ_energy;
+pub(crate) mod corredores;
 mod decadence;
 mod defs;
 pub mod deriva;
@@ -167,6 +168,9 @@ pub struct Planet {
     /// Hitos de la civilización que se retrasan (ver `edades::vigilar`).
     #[serde(default)]
     pub hitos: edades::Hitos,
+    /// Corredores temporales del Guardián. Los guardados anteriores no tienen esta lista.
+    #[serde(default)]
+    pub(crate) corredores: Vec<corredores::Corredor>,
 }
 
 impl Planet {

@@ -111,6 +111,7 @@ pub fn advance(planet: &mut Planet) {
         return;
     }
     let cycles = planet.cycles;
+    planet.corredores.retain(|c| c.hasta > cycles);
     let g = &mut planet.guardian;
     g.energia = (g.energia + ENERGIA_POR_CICLO).min(ENERGIA_MAX);
     g.refugios.retain(|r| r.hasta > cycles);
@@ -190,6 +191,25 @@ pub fn golpe_por_casilla(planet: &Planet) -> Array2d<f32> {
         }
     }
     golpe
+}
+
+/// Protección que puede influir en el movimiento durante el aviso de la sexta extinción.
+pub(super) fn proteccion_durante_aviso(planet: &Planet) -> Option<Array2d<f32>> {
+    if !activo(planet)
+        || !planet
+            .guardian
+            .refugios
+            .iter()
+            .any(|r| r.tipo.refugio() && r.hasta > planet.cycles)
+    {
+        return None;
+    }
+    let evento = super::geologia::extincion("sexta")?;
+    let golpe = super::geologia::ciclo_de(evento.ma);
+    let aviso = golpe.saturating_sub(super::geologia::CICLOS_AVISO_EXTINCION);
+    (aviso..golpe)
+        .contains(&planet.cycles)
+        .then(|| golpe_por_casilla(planet))
 }
 
 /// Coordenadas dentro del mapa, dando la vuelta en horizontal.

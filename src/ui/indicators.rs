@@ -23,7 +23,7 @@ pub fn indicators(
     mut update_draw: ResMut<UpdateDraw>,
     hover_tile: Query<&HoverTile>,
     cursor_mode: Res<CursorMode>,
-    (planet, textures, params, conf): (Res<Planet>, Res<UiTextures>, Res<Params>, Res<Conf>),
+    (mut planet, textures, params, conf): (ResMut<Planet>, Res<UiTextures>, Res<Params>, Res<Conf>),
     diagnostics_store: Res<DiagnosticsStore>,
     se_player: SoundEffectPlayer,
     mut last_hover_tile: Local<Option<Coords>>,
@@ -44,6 +44,7 @@ pub fn indicators(
     }
 
     let p = hover_tile.0.unwrap_or(last_hover_tile.unwrap());
+    let mut abrir_corredor = None;
     let rect = egui::Window::new("hover-tile-indicator")
         .vscroll(false)
         .resizable(false)
@@ -61,13 +62,19 @@ pub fn indicators(
                 &mut update_draw,
                 &se_player,
             );
-            super::riesgo_antropoceno::mostrar(ui, &planet, &params, p);
+            abrir_corredor = super::riesgo_antropoceno::mostrar(ui, &planet, &params, p);
         })
         .unwrap()
         .response
         .rect;
     occupied_screen_space.push_egui_window_rect(rect);
     y += rect.height();
+
+    if let Some((id, destino)) = abrir_corredor
+        && crate::planet::corredores::abrir(&mut planet, &params, p, destino, id)
+    {
+        se_player.play("select-item");
+    }
 
     // Information about selected tool
     if !matches!(*cursor_mode, CursorMode::Normal) {

@@ -41,6 +41,7 @@ impl Planet {
             carbono_humano: Default::default(),
             marte: Default::default(),
             hitos: Default::default(),
+            corredores: Vec::new(),
         };
 
         for (&kind, &n) in &start_params.space_buildings {

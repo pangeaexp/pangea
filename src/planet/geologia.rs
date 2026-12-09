@@ -805,9 +805,13 @@ mod tests {
         planet.carbono_humano = Default::default();
         planet.marte = Default::default();
         planet.hitos = Default::default();
-        let datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 20 campos; el último, hitos (antes de la fase 7 no estaba).
-        assert_eq!(datos[..3], [0xdc, 0, 20]);
+        let mut datos = rmp_serde::to_vec(&planet).unwrap();
+        // Antes de los corredores había 20 campos; el último era hitos.
+        assert_eq!(datos[..3], [0xdc, 0, 21]);
+        assert_eq!(datos.pop(), Some(0x90)); // lista vacía de corredores
+        datos[2] = 20;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert!(vieja.corredores.is_empty());
         let cola = rmp_serde::to_vec(&super::super::edades::Hitos::default()).unwrap();
         assert!(datos.ends_with(&cola));
         let mut datos = datos[..datos.len() - cola.len()].to_vec();

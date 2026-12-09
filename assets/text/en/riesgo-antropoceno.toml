@@ -13,3 +13,7 @@ destino = "Better neighboring tile: [{$x}, {$y}], {$pct}%."
 sin-destino = "No better, unoccupied neighboring tile."
 sin-fauna = "No populations are visible in this tile."
 nota = "Suitability describes current conditions, not survival odds. A possible destination does not guarantee migration."
+
+abrir-corredor = "Open corridor · {$coste} energy"
+corredor-activo = "Corridor open to [{$x}, {$y}]. It helps movement but gives no protection by itself."
+corredor-no-disponible = "Not enough energy, or the corridor limit was reached."
