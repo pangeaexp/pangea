@@ -20,6 +20,7 @@ pub mod guardian;
 mod heat_transfer;
 mod initial_conditions;
 mod map_generator;
+pub mod marte;
 mod misc;
 mod monitoring;
 pub mod naturaleza;
@@ -159,6 +160,9 @@ pub struct Planet {
     /// CO₂ de la civilización, sus sumideros y el calentamiento (ver `antropoceno`).
     #[serde(default)]
     pub carbono_humano: antropoceno::CarbonoHumano,
+    /// Programa de Marte de la civilización (ver `marte`).
+    #[serde(default)]
+    pub marte: marte::Marte,
 }
 
 impl Planet {
@@ -184,6 +188,7 @@ impl Planet {
         self::animal::sim_animal(self, sim, params);
         self::civ::sim_civs(self, sim, params);
         self::antropoceno::advance(self, params);
+        self::marte::advance(self, sim);
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
         self::edades::registrar_temperatura(self);

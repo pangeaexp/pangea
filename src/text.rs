@@ -98,6 +98,13 @@ impl Report {
                 Warn,
                 t!("geologia/report-calentamiento"; grados = format!("{:.1}", grados).replace('.', ",")),
             ),
+            ReportContent::EventLogroMarte { logro } => {
+                let id = format!("l{logro}");
+                (
+                    Notice,
+                    t!("marte/report-logro"; logro = t!("marte/logro", &id)),
+                )
+            }
             ReportContent::EventSinCivilizacion {} => {
                 (Warn, t!("geologia/report-sin-civilizacion"))
             }
@@ -255,6 +262,15 @@ pub fn capitulo(content: &ReportContent) -> (String, String) {
                 t!("geologia/extincion-consejo")
             ),
         ),
+        ReportContent::EventLogroMarte { logro } => {
+            let id = format!("l{logro}");
+            let titulo = if *logro == crate::planet::marte::LOGRO_FINAL {
+                t!("marte/titulo-victoria")
+            } else {
+                t!("marte/titulo-logro"; logro = t!("marte/logro", &id))
+            };
+            (titulo, t!("marte/logro-texto", &id))
+        }
         other => {
             let report = crate::planet::Report {
                 cycles: 0,

@@ -1,0 +1,283 @@
+//! Pangea: el programa de Marte de la civilización de La Tierra, con las cifras de los estudios.
+//!
+//! El guardián no interviene: la civilización avanza sola, logro a logro, cuando se dan las
+//! condiciones en La Tierra.
+//!
+//! 1. Energía limpia: más de la mitad de la energía no es fósil y el calentamiento por CO₂ ha
+//!    dejado de subir.
+//! 2. Industria en la Luna y en órbita: asentamientos en la edad espacial, sin que el calor
+//!    recorte su población, durante 50 años seguidos.
+//! 3. Base permanente en Marte: con los dos anteriores, unos 30 años de viajes (una ventana de
+//!    lanzamiento cada 26 meses) hasta que la base se sostiene.
+//! 4. Calentar Marte: fábricas de la base sueltan nanovarillas que retienen el calor. Con unos
+//!    30 litros por segundo calientan Marte más de 30 K en pocos años; caen en una década, así
+//!    que hay que reponerlas siempre (Ansari y otros, 2024). Con el calor se libera el CO₂ del
+//!    casquete y del suelo, pero solo llega a unos 20 mbar (Jakosky y Edwards, 2018).
+//! 5. Vida pionera: con agua líquida en verano, microbios y líquenes traídos de La Tierra
+//!    sobreviven y se extienden. Es el final de la partida.
+//! 6. Aire respirable (optativo): la fotosíntesis tardaría unos 100.000 años en llenar el aire de
+//!    oxígeno (McKay y otros, 1991).
+//!
+//! Marte empieza con unos −60 °C de media y 6 mbar de presión, casi en el punto triple del agua
+//! (6,1 mbar): el hielo pasa directamente a vapor.
+
+use super::*;
+
+/// Temperatura media de Marte hoy [°C].
+pub const TEMP_INICIAL: f32 = -60.0;
+/// Presión media de Marte hoy [mbar].
+pub const PRESION_INICIAL: f32 = 6.0;
+/// Presión a la que se puede llegar liberando el CO₂ accesible (Jakosky y Edwards, 2018) [mbar].
+pub const PRESION_MAX: f32 = 20.0;
+/// Punto triple del agua [mbar]: por debajo el agua no puede estar líquida.
+pub const PUNTO_TRIPLE: f32 = 6.1;
+/// Calentamiento que dan las nanovarillas de Ansari y otros (2024) [K].
+pub const CALOR_NANO: f32 = 30.0;
+/// Años de respuesta del calor a las nanovarillas: empieza en meses y duran en el aire una
+/// década, así que se nota en pocos años y se pierde en pocos años si se dejan de fabricar.
+const ANOS_NANO: f64 = 3.0;
+/// Años en que el CO₂ del casquete y del suelo se va liberando. No hay una cifra medida: es una
+/// estimación del juego (siglos).
+const ANOS_PRESION: f64 = 500.0;
+/// Calentamiento extra por cada mbar de CO₂ liberado [K/mbar]. Con 20 mbar sale unos 3 K más:
+/// un aire tan fino retiene poco calor. Estimación del juego.
+const INVERNADERO_POR_MBAR: f32 = 0.2;
+/// Calentamiento a partir del cual hay agua líquida en verano en las zonas bajas y cálidas [K].
+const CALOR_AGUA: f32 = 25.0;
+
+/// Fracción mínima de energía limpia para el logro 1.
+pub const LIMPIA_LOGRO: f32 = 0.5;
+/// Ciclos seguidos sin que suba el calentamiento por CO₂ para darlo por estabilizado.
+const CICLOS_ESTABLE: u8 = 4;
+/// Asentamientos en la edad espacial para la industria en la Luna y en órbita.
+const ASENTAMIENTOS_ESPACIO: u32 = 3;
+/// Años que tienen que mantenerse para el logro 2.
+const ANOS_ESPACIO: f32 = 50.0;
+/// Años de viajes hasta que la base se sostiene.
+const ANOS_BASE: f32 = 30.0;
+/// Años de veranos con agua hasta que la vida traída de La Tierra arraiga.
+const ANOS_VIDA_ARRAIGA: f32 = 20.0;
+/// Crecimiento de la vida pionera por año, con agua líquida.
+const CRECE_VIDA: f64 = 0.05;
+/// Retroceso de la vida por año sin agua líquida.
+const MENGUA_VIDA: f64 = 0.01;
+/// Años de fotosíntesis para un aire respirable (McKay y otros, 1991).
+pub const ANOS_OXIGENO: f64 = 100_000.0;
+
+/// Número de logros del programa.
+pub const LOGROS: u8 = 6;
+/// Logro con el que se gana la partida (vida pionera).
+pub const LOGRO_FINAL: u8 = 5;
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Marte {
+    /// Logros cumplidos: el bit i es el logro i + 1.
+    pub logros: u8,
+    /// Ciclo en que se cumplió cada logro.
+    pub fechas: [u64; 6],
+    /// Ciclos seguidos sin que suba el calentamiento por CO₂ en La Tierra.
+    pub ciclos_estable: u8,
+    /// Calentamiento por CO₂ del ciclo anterior [°C].
+    pub calor_anterior: f32,
+    /// Años seguidos con industria espacial.
+    pub anos_espacio: f32,
+    /// Años de viajes a Marte.
+    pub anos_base: f32,
+    /// Calentamiento de Marte por las nanovarillas [K].
+    pub calor: f32,
+    /// Presión media [mbar].
+    pub presion: f32,
+    /// Años de veranos con agua líquida desde que hay base.
+    pub anos_agua: f32,
+    /// Parte de los lugares habitables que ocupa la vida pionera (0 a 1).
+    pub vida: f32,
+    /// Años con vida pionera haciendo fotosíntesis.
+    pub anos_vida: f64,
+}
+
+impl Default for Marte {
+    fn default() -> Self {
+        Self {
+            logros: 0,
+            fechas: [0; 6],
+            ciclos_estable: 0,
+            calor_anterior: 0.0,
+            anos_espacio: 0.0,
+            anos_base: 0.0,
+            calor: 0.0,
+            presion: PRESION_INICIAL,
+            anos_agua: 0.0,
+            vida: 0.0,
+            anos_vida: 0.0,
+        }
+    }
+}
+
+impl Marte {
+    /// ¿Se ha cumplido el logro n (de 1 a 6)?
+    pub fn tiene(&self, n: u8) -> bool {
+        n >= 1 && n <= LOGROS && self.logros & (1 << (n - 1)) != 0
+    }
+
+    /// Temperatura media [°C].
+    pub fn temperatura(&self) -> f32 {
+        TEMP_INICIAL + self.calor + (self.presion - PRESION_INICIAL).max(0.0) * INVERNADERO_POR_MBAR
+    }
+
+    /// ¿Hay agua líquida en verano?
+    pub fn agua_liquida(&self) -> bool {
+        self.calor + (self.presion - PRESION_INICIAL).max(0.0) * INVERNADERO_POR_MBAR >= CALOR_AGUA
+            && self.presion > PUNTO_TRIPLE
+    }
+
+    /// ¿Fabrica la base nanovarillas?
+    pub fn calentando(&self) -> bool {
+        self.tiene(3)
+    }
+
+    /// Progreso del aire respirable (0 a 1).
+    pub fn progreso_oxigeno(&self) -> f32 {
+        (self.anos_vida / ANOS_OXIGENO).min(1.0) as f32
+    }
+
+    /// Siguiente logro por cumplir, si queda alguno.
+    pub fn siguiente(&self) -> Option<u8> {
+        (1..=LOGROS).find(|&n| !self.tiene(n))
+    }
+}
+
+/// Asentamientos de la civilización en la edad espacial.
+fn asentamientos_espaciales(planet: &Planet) -> u32 {
+    planet
+        .civs
+        .values()
+        .map(|c| c.total_settlement[CivilizationAge::EarlySpace as usize])
+        .sum()
+}
+
+pub fn advance(planet: &mut Planet, sim: &mut Sim) {
+    if !guardian::activo(planet) || sim.preparando {
+        return;
+    }
+    let anos = geologia::anos_por_ciclo(planet.cycles);
+    let cycles = planet.cycles;
+    let espaciales = asentamientos_espaciales(planet);
+    let sin_dano = super::antropoceno::capacidad_por_calor(planet) >= 0.95;
+    let limpia = planet.carbono_humano.limpia;
+    let calor_co2 = planet.carbono_humano.calentamiento_co2();
+    let mut nuevos = Vec::new();
+    let m = &mut planet.marte;
+
+    // 1. Energía limpia y clima estabilizado
+    if calor_co2 <= m.calor_anterior + 0.001 {
+        m.ciclos_estable = m.ciclos_estable.saturating_add(1);
+    } else {
+        m.ciclos_estable = 0;
+    }
+    m.calor_anterior = calor_co2;
+    if !m.tiene(1) && limpia >= LIMPIA_LOGRO && m.ciclos_estable >= CICLOS_ESTABLE {
+        nuevos.push(1);
+    }
+
+    // 2. Industria en la Luna y en órbita
+    if espaciales >= ASENTAMIENTOS_ESPACIO && sin_dano {
+        m.anos_espacio += anos as f32;
+    } else if !m.tiene(2) {
+        m.anos_espacio = 0.0;
+    }
+    if !m.tiene(2) && m.anos_espacio >= ANOS_ESPACIO {
+        nuevos.push(2);
+    }
+
+    // La civilización tiene que seguir en la edad espacial para mantener el programa
+    let programa = espaciales > 0;
+    let logro_1_2 = (m.tiene(1) || nuevos.contains(&1)) && (m.tiene(2) || nuevos.contains(&2));
+
+    // 3. Base permanente
+    if !m.tiene(3) && logro_1_2 && programa {
+        m.anos_base += anos as f32;
+        if m.anos_base >= ANOS_BASE {
+            nuevos.push(3);
+        }
+    }
+
+    // 4. Calentar Marte: las nanovarillas se reponen mientras haya base y programa
+    let objetivo = if (m.tiene(3) || nuevos.contains(&3)) && programa {
+        CALOR_NANO
+    } else {
+        0.0
+    };
+    m.calor += (objetivo - m.calor) * (1.0 - (-anos / ANOS_NANO).exp()) as f32;
+    let presion_objetivo =
+        PRESION_INICIAL + (PRESION_MAX - PRESION_INICIAL) * (m.calor / CALOR_NANO).clamp(0.0, 1.0);
+    // El CO₂ liberado no vuelve a helarse deprisa: la presión solo sube con el calor
+    if presion_objetivo > m.presion {
+        m.presion += (presion_objetivo - m.presion) * (1.0 - (-anos / ANOS_PRESION).exp()) as f32;
+    }
+    if !m.tiene(4) && m.calor >= CALOR_NANO * 0.95 {
+        nuevos.push(4);
+    }
+
+    // 5. Vida pionera
+    let agua = m.agua_liquida();
+    if agua && (m.tiene(3) || nuevos.contains(&3)) {
+        m.anos_agua += anos as f32;
+    }
+    if !m.tiene(5) && m.tiene(4) && m.anos_agua >= ANOS_VIDA_ARRAIGA {
+        nuevos.push(5);
+        m.vida = m.vida.max(0.01);
+    }
+    if m.tiene(5) || nuevos.contains(&5) {
+        let v = m.vida.max(0.01) as f64;
+        m.vida = if agua {
+            // Crecimiento logístico exacto para pasos de cualquier tamaño
+            let e = (CRECE_VIDA * anos).exp();
+            (v * e / (1.0 - v + v * e)) as f32
+        } else {
+            (v * (-MENGUA_VIDA * anos).exp()) as f32
+        };
+        if agua {
+            m.anos_vida += anos * m.vida as f64;
+        }
+    }
+
+    // 6. Aire respirable
+    if !m.tiene(6) && m.tiene(5) && m.anos_vida >= ANOS_OXIGENO {
+        nuevos.push(6);
+    }
+
+    for n in nuevos {
+        m.logros |= 1 << (n - 1);
+        m.fechas[n as usize - 1] = cycles;
+        let content = ReportContent::EventLogroMarte { logro: n };
+        planet.reports.append(cycles, content.clone());
+        sim.capitulos.push(content);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marte_sin_programa_no_cambia() {
+        let m = Marte::default();
+        assert_eq!(m.temperatura(), TEMP_INICIAL);
+        assert!(!m.agua_liquida());
+        assert_eq!(m.siguiente(), Some(1));
+    }
+
+    #[test]
+    fn nanovarillas_dan_agua_en_verano() {
+        let mut m = Marte {
+            calor: CALOR_NANO,
+            presion: 10.0,
+            ..Default::default()
+        };
+        assert!(m.agua_liquida());
+        assert!(m.temperatura() > -31.0 && m.temperatura() < -25.0);
+        m.presion = 6.0;
+        assert!(!m.agua_liquida(), "sin presión el hielo se evapora");
+    }
+}

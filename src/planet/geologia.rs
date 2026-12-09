@@ -803,9 +803,17 @@ mod tests {
         planet.linajes_ocultos.clear();
         planet.temperaturas_recientes.clear();
         planet.carbono_humano = Default::default();
+        planet.marte = Default::default();
         let datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 18 campos; el último, carbono_humano (antes del PR 19 no estaba).
-        assert_eq!(datos[..3], [0xdc, 0, 18]);
+        // Planet es un array de 19 campos; el último, marte (antes de la fase 6 no estaba).
+        assert_eq!(datos[..3], [0xdc, 0, 19]);
+        let cola = rmp_serde::to_vec(&super::super::marte::Marte::default()).unwrap();
+        assert!(datos.ends_with(&cola));
+        let mut datos = datos[..datos.len() - cola.len()].to_vec();
+        datos[2] = 18;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert_eq!(vieja.marte, super::super::marte::Marte::default());
+        // Sin marte quedan 18; el último, carbono_humano (antes del PR 19 no estaba).
         let cola = rmp_serde::to_vec(&super::super::antropoceno::CarbonoHumano::default()).unwrap();
         assert!(datos.ends_with(&cola));
         let mut datos = datos[..datos.len() - cola.len()].to_vec();
@@ -881,8 +889,17 @@ mod tests {
         let humano = AnimalId::from(super::super::especies::HUMANO).unwrap();
         let mut edad_humana: Option<CivilizationAge> = None;
         while planet.cycles < hasta {
+            let logros_antes = planet.marte.logros;
             planet.advance(&mut sim, &params);
             sim.capitulos.clear();
+            if planet.marte.logros != logros_antes {
+                eprintln!(
+                    "LOGRO MARTE {:06b} en {} ({:.0} años)",
+                    planet.marte.logros,
+                    planet.cycles,
+                    ma(planet.cycles) * 1e6
+                );
+            }
             let edad = planet.civs.get(&humano).map(|c| c.most_advanced_age);
             if edad != edad_humana {
                 eprintln!(
@@ -926,7 +943,23 @@ mod tests {
                     planet.stat.average_air_temp - KELVIN_CELSIUS,
                     super::super::antropoceno::calentamiento(&planet).unwrap_or(0.0),
                 );
+                let m = &planet.marte;
+                eprintln!(
+                    "marte {}: logros {:06b}, espacio {:.0} años (asent {}), base {:.0}, calor {:.1}, presión {:.1}, T {:.0}, agua {:.0} años, vida {:.2}, O₂ {:.3}",
+                    planet.cycles,
+                    m.logros,
+                    m.anos_espacio,
+                    c.total_settlement[CivilizationAge::EarlySpace as usize],
+                    m.anos_base,
+                    m.calor,
+                    m.presion,
+                    m.temperatura(),
+                    m.anos_agua,
+                    m.vida,
+                    m.progreso_oxigeno(),
+                );
             }
+
             if planet.cycles % 200 == 0 {
                 let animales: usize = planet
                     .map

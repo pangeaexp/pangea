@@ -186,6 +186,10 @@ pub enum ReportContent {
     EventCalentamiento {
         grados: f32,
     },
+    // Pangea: programa de Marte. También al final.
+    EventLogroMarte {
+        logro: u8,
+    },
 }
 
 impl ReportContent {
