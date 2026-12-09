@@ -17,3 +17,7 @@ nota = "適性は現在の環境条件であり、生存確率ではありませ
 abrir-corredor = "通り道をつくる（エネルギー{$coste}）"
 corredor-activo = "［{$x}, {$y}］への通り道。移動を助けますが、それだけでは保護になりません。"
 corredor-no-disponible = "エネルギーが不足しているか、通り道の上限に達しています。"
+
+fijar-casilla = "地図のタイルをクリックして固定します。"
+casilla-fijada = "固定したタイル [{$x}, {$y}]"
+soltar-casilla = "固定解除"

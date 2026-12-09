@@ -61,6 +61,7 @@ impl Plugin for ScreenPlugin {
             .init_resource::<OccupiedScreenSpace>()
             .init_resource::<InScreenTileRange>()
             .init_resource::<CursorMode>()
+            .init_resource::<SeleccionFauna>()
             .add_systems(Startup, set_window_icon)
             .add_systems(
                 OnEnter(GameState::Running),
@@ -99,6 +100,28 @@ pub struct InScreenTileRange {
 
 #[derive(Clone, Copy, Default, Debug, Component)]
 pub struct HoverTile(pub Option<Coords>);
+
+/// Casilla fijada por el jugador, independiente del cursor que recorre el mapa.
+#[derive(Clone, Copy, Default, Debug, Resource)]
+pub struct SeleccionFauna(Option<Coords>);
+
+impl SeleccionFauna {
+    pub fn fijar(&mut self, p: Coords) {
+        self.0 = Some(p);
+    }
+
+    pub fn soltar(&mut self) {
+        self.0 = None;
+    }
+
+    pub fn fijada(&self) -> Option<Coords> {
+        self.0
+    }
+
+    pub fn objetivo(&self, bajo_cursor: Option<Coords>, ultima: Coords) -> Coords {
+        self.0.or(bajo_cursor).unwrap_or(ultima)
+    }
+}
 
 impl Default for InScreenTileRange {
     fn default() -> Self {
@@ -149,6 +172,7 @@ fn mouse_event(
     mut evr_scroll: EventReader<bevy::input::mouse::MouseWheel>,
     mut cursor_mode: ResMut<CursorMode>,
     mut prev_tile_coords: Local<Option<Coords>>,
+    (planet, mut seleccion_fauna): (Res<Planet>, ResMut<SeleccionFauna>),
 ) {
     let Ok(window) = window.get_single() else {
         return;
@@ -207,6 +231,10 @@ fn mouse_event(
 
     if let Some(coords) = hover_tile.get_single().unwrap().0.0 {
         if mouse_button_input.just_pressed(MouseButton::Left) {
+            if matches!(*cursor_mode, CursorMode::Normal) && riesgo_antropoceno::disponible(&planet)
+            {
+                seleccion_fauna.fijar(coords);
+            }
             ew_cursor_action.send(CursorAction {
                 p: coords,
                 _drag: false,
@@ -597,5 +625,25 @@ fn set_window_icon(windows: NonSend<bevy::winit::WinitWindows>) {
 
     for window in windows.windows.values() {
         window.set_window_icon(Some(icon.clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests_seleccion {
+    use super::*;
+
+    #[test]
+    fn la_casilla_fijada_no_cambia_al_cruzar_el_mapa_hacia_el_panel() {
+        let origen = Coords(67, 32);
+        let otra = Coords(68, 32);
+        let mut seleccion = SeleccionFauna::default();
+        assert_eq!(seleccion.objetivo(Some(otra), origen), otra);
+        seleccion.fijar(origen);
+        assert_eq!(seleccion.objetivo(Some(otra), otra), origen);
+        assert_eq!(seleccion.objetivo(None, otra), origen);
+        seleccion.fijar(otra);
+        assert_eq!(seleccion.objetivo(Some(origen), origen), otra);
+        seleccion.soltar();
+        assert_eq!(seleccion.objetivo(Some(origen), otra), origen);
     }
 }

@@ -1,7 +1,10 @@
 # Corredores experimentales en el Antropoceno
 
-En la Tierra, el inspector «Riesgo de la fauna» permite abrir una ruta por
-15 de energía cuando la población tiene un destino vecino más apto y libre.
+En la Tierra, pulsa una casilla del mapa con el cursor normal para fijarla
+en el inspector «Riesgo de la fauna». La casilla no cambia al llevar el
+cursor al panel; pulsa otra casilla o usa «Soltar» para volver a seguirlo.
+«Abrir corredor» cuesta 15 de energía y requiere un destino vecino más
+apto y libre.
 El corredor dura 80 ciclos, y hay como máximo cinco activos. Al abrirlo no se
 mueve ningún animal. Primero se aplican el crecimiento y las bajas de la
 población en su casilla. Si esa población supera el sorteo normal de

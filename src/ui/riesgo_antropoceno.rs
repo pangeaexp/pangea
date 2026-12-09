@@ -11,6 +11,7 @@ pub(super) fn mostrar(
     planet: &Planet,
     params: &Params,
     p: Coords,
+    fijada: bool,
 ) -> Option<(AnimalId, Coords)> {
     if !riesgo_antropoceno::disponible(planet) {
         return None;
@@ -57,7 +58,8 @@ pub(super) fn mostrar(
                         t!("riesgo-antropoceno/destino"; x = q.0, y = q.1, pct = porcentaje(cap)),
                     );
                     let puede = corredores::puede_abrir(planet, params, p, q, a.id);
-                    if ui
+                    if fijada
+                        && ui
                         .add_enabled(
                             puede,
                             egui::Button::new(

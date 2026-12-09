@@ -17,3 +17,7 @@ nota = "Suitability describes current conditions, not survival odds. A possible 
 abrir-corredor = "Open corridor · {$coste} energy"
 corredor-activo = "Corridor open to [{$x}, {$y}]. It helps movement but gives no protection by itself."
 corredor-no-disponible = "Not enough energy, or the corridor limit was reached."
+
+fijar-casilla = "Click a tile on the map to pin it."
+casilla-fijada = "Pinned tile [{$x}, {$y}]"
+soltar-casilla = "Unpin"
