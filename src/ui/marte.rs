@@ -9,6 +9,7 @@ use crate::planet::{CivilizationAge, Planet, marte};
 use crate::screen::OccupiedScreenSpace;
 
 const ANCHO: f32 = 330.0;
+const ALTO: f32 = 420.0;
 
 pub fn marte_window(
     mut egui_ctxs: EguiContexts,
@@ -33,6 +34,9 @@ pub fn marte_window(
             ],
         )
         .title_bar(false)
+        .default_width(ANCHO)
+        .max_width(ANCHO)
+        .max_height(ALTO)
         .vscroll(true)
         .show(egui_ctxs.ctx_mut(), |ui| {
             ui.set_max_width(ANCHO);
@@ -47,35 +51,44 @@ pub fn marte_window(
             ui.separator();
 
             ui.strong(t!("marte/estado"));
-            egui::Grid::new("marte-estado").striped(true).show(ui, |ui| {
-                ui.label(t!("marte/temperatura"));
-                ui.label(format!("{} °C", coma(m.temperatura(), 0)));
-                ui.end_row();
-                ui.label(t!("marte/presion"));
-                ui.label(format!("{} mbar", coma(m.presion, 1)));
-                ui.end_row();
-                ui.label(t!("marte/agua"));
-                ui.label(if m.agua_liquida() {
+            let fila = |ui: &mut egui::Ui, nombre: String, valor: String| {
+                ui.label(format!("{nombre}: {valor}"));
+            };
+            fila(
+                ui,
+                t!("marte/temperatura"),
+                format!("{} °C", coma(m.temperatura(), 0)),
+            );
+            fila(
+                ui,
+                t!("marte/presion"),
+                format!("{} mbar", coma(m.presion, 1)),
+            );
+            fila(
+                ui,
+                t!("marte/agua"),
+                if m.agua_liquida() {
                     t!("marte/agua-si")
                 } else {
                     t!("marte/agua-no")
-                });
-                ui.end_row();
-                ui.label(t!("marte/vida"));
-                ui.label(if m.vida > 0.0 {
+                },
+            );
+            fila(
+                ui,
+                t!("marte/vida"),
+                if m.vida > 0.0 {
                     t!("marte/vida-si"; pct = coma(m.vida * 100.0, 0))
                 } else {
                     t!("marte/vida-no")
-                });
-                ui.end_row();
-                if m.tiene(marte::LOGRO_FINAL) {
-                    ui.label(t!("marte/oxigeno"));
-                    ui.label(
-                        t!("marte/oxigeno-progreso"; pct = coma(m.progreso_oxigeno() * 100.0, 1)),
-                    );
-                    ui.end_row();
-                }
-            });
+                },
+            );
+            if m.tiene(marte::LOGRO_FINAL) {
+                fila(
+                    ui,
+                    t!("marte/oxigeno"),
+                    t!("marte/oxigeno-progreso"; pct = coma(m.progreso_oxigeno() * 100.0, 1)),
+                );
+            }
             if m.calentando() {
                 ui.label(t!("marte/nanovarillas"));
             }
@@ -96,10 +109,7 @@ pub fn marte_window(
                     ui.label(format!("{marca} {n}. {}", mayuscula(&nombre)));
                 });
                 if m.tiene(n) {
-                    ui.small(t!(
-                        "marte/cumplido";
-                        fecha = crate::text::fecha_geologica(m.fechas[n as usize - 1])
-                    ));
+                    ui.small(t!("marte/cumplido"; fecha = fecha(m.fechas[n as usize - 1])));
                 } else if siguiente == Some(n) || (n == 2 && !m.tiene(2)) {
                     ui.small(condicion(&planet, n, espaciales));
                 }
@@ -138,6 +148,15 @@ fn condicion(planet: &Planet, n: u8, espaciales: u32) -> String {
         4 => t!("marte/condicion-4"; grados = coma(m.calor, 1)),
         5 => t!("marte/condicion-5"; anos = coma(m.anos_agua, 0)),
         _ => t!("marte/condicion-6"; pct = coma(m.progreso_oxigeno() * 100.0, 1)),
+    }
+}
+
+/// «+225 años», «el presente» o «+0,1 Ma», como en la barra superior.
+fn fecha(cycles: u64) -> String {
+    if crate::planet::geologia::ma(cycles) == 0.0 {
+        t!("marte/presente")
+    } else {
+        crate::text::fecha_ma_barra(cycles)
     }
 }
 
