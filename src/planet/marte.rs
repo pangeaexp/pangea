@@ -219,6 +219,10 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
     // 4. Calentar Marte: las fábricas de la base crecen y reponen las nanovarillas mientras
     // siga el programa
     let base = m.tiene(3) || nuevos.contains(&3);
+    // Partidas de la fase 6, sin el campo: las fábricas ya daban el calor que tiene Marte
+    if m.produccion == 0.0 && m.calor > 0.0 {
+        m.produccion = (m.calor / CALOR_NANO).min(1.0);
+    }
     if base && programa {
         m.produccion = (m.produccion + anos as f32 / ANOS_FABRICAS).min(1.0);
     }
