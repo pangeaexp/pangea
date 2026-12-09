@@ -249,6 +249,41 @@ mod tests {
     }
 
     #[test]
+    fn prefiere_refugio_solo_durante_el_aviso_y_preserva_mejores_salidas() {
+        let (mut p, params, _, golpe) = preparar();
+        let aviso = golpe - geologia::CICLOS_AVISO_EXTINCION;
+        let mut sim = Sim::new(&p, &params);
+        assert!(p.guardian_actuar(
+            guardian::AccionGuardian::Bosque,
+            CENTRO_REFUGIO,
+            &mut sim,
+            &params
+        ));
+        for (ciclo, desde, hacia, a, b, veto) in [
+            (aviso - 1, DESTINO, ORIGEN, 0.6, 0.4, false),
+            (aviso, DESTINO, ORIGEN, 0.6, 0.4, true),
+            (aviso, DESTINO, ORIGEN, 0.6, 0.6, true),
+            (golpe - 1, DESTINO, ORIGEN, 0.6, 0.7, false),
+            (aviso, DESTINO, CENTRO_REFUGIO, 0.6, 0.3, false),
+            (aviso, ORIGEN, DESTINO, 0.6, 0.3, false),
+            (golpe, DESTINO, ORIGEN, 0.6, 0.4, false),
+        ] {
+            p.cycles = ciclo;
+            let proteccion = guardian::proteccion_durante_aviso(&p);
+            assert_eq!(
+                animal::evitar_salida_durante_aviso(proteccion.as_ref(), desde, hacia, a, b),
+                veto
+            );
+        }
+        p.cycles = aviso;
+        p.guardian.refugios[0].tipo = guardian::AccionGuardian::Turbera;
+        assert!(guardian::proteccion_durante_aviso(&p).is_none());
+        p.guardian.refugios[0].tipo = guardian::AccionGuardian::Bosque;
+        p.guardian.refugios[0].hasta = aviso;
+        assert!(guardian::proteccion_durante_aviso(&p).is_none());
+    }
+
+    #[test]
     fn conserva_guardado_y_no_encadena_movimientos_ni_pisa_destinos() {
         let (mut p, params, id, _) = preparar();
         let size = params.animals[&id].size;
