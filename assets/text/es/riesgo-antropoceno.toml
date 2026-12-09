@@ -17,3 +17,7 @@ nota = "La aptitud describe las condiciones actuales, no la probabilidad de sobr
 abrir-corredor = "Abrir corredor · {$coste} energía"
 corredor-activo = "Corredor activo hacia [{$x}, {$y}]. Facilita el desplazamiento; no protege por sí solo."
 corredor-no-disponible = "No hay energía suficiente o se alcanzó el límite de corredores."
+
+fijar-casilla = "Pulsa una casilla del mapa para fijarla."
+casilla-fijada = "Casilla fijada [{$x}, {$y}]"
+soltar-casilla = "Soltar"

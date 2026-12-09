@@ -6,9 +6,10 @@ use crate::{
     audio::SoundEffectPlayer,
     conf::Conf,
     draw::UpdateDraw,
+    manage_planet::SwitchPlanet,
     overlay::OverlayLayerKind,
     planet::{Cost, KELVIN_CELSIUS, Params, Planet, Structure, TileEvent},
-    screen::{CursorMode, HoverTile, OccupiedScreenSpace},
+    screen::{CursorMode, HoverTile, OccupiedScreenSpace, SeleccionFauna},
     text::WithUnitDisplay,
 };
 
@@ -27,6 +28,7 @@ pub fn indicators(
     diagnostics_store: Res<DiagnosticsStore>,
     se_player: SoundEffectPlayer,
     mut last_hover_tile: Local<Option<Coords>>,
+    (mut seleccion, mut switch): (ResMut<SeleccionFauna>, EventReader<SwitchPlanet>),
 ) {
     let ctx = egui_ctxs.ctx_mut();
     let visuals = &ctx.style().visuals;
@@ -35,24 +37,50 @@ pub fn indicators(
         .stroke(visuals.window_stroke)
         .inner_margin(egui::Margin::same(4));
 
-    // Information about the hovered tile
+    // La información sigue el cursor hasta que se fija con un clic en el mapa.
     let mut y = occupied_screen_space.toolbar_height;
-    let hover_tile = hover_tile.single();
-    last_hover_tile.get_or_insert(Coords(0, 0));
-    if hover_tile.0.is_some() {
-        *last_hover_tile = hover_tile.0;
+    let hay_inspector = crate::planet::riesgo_antropoceno::disponible(&planet);
+    if switch.read().last().is_some() {
+        seleccion.soltar();
+        *last_hover_tile = None;
     }
-
-    let p = hover_tile.0.unwrap_or(last_hover_tile.unwrap());
+    if !hay_inspector || seleccion.fijada().is_some_and(|p| !planet.map.in_range(p)) {
+        seleccion.soltar();
+    }
+    let hover = hover_tile.single().0.filter(|&p| planet.map.in_range(p));
+    if hover.is_some() {
+        *last_hover_tile = hover;
+    }
+    let ultima = last_hover_tile
+        .filter(|&p| planet.map.in_range(p))
+        .unwrap_or(Coords(0, 0));
+    let p = seleccion.objetivo(hover, ultima);
+    let fijada = seleccion.fijada().is_some();
     let mut abrir_corredor = None;
     let rect = egui::Window::new("hover-tile-indicator")
-        .vscroll(false)
+        .vscroll(hay_inspector)
+        .max_height((ctx.screen_rect().bottom() - y - 12.0).max(1.0))
         .resizable(false)
         .title_bar(false)
         .default_width(TILE_INFO_INDICATOR_WIDTH)
         .frame(frame)
         .anchor(egui::Align2::RIGHT_TOP, [0.0, y])
         .show(ctx, |ui| {
+            if hay_inspector {
+                if fijada {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong(t!("riesgo-antropoceno/casilla-fijada"; x = p.0, y = p.1));
+                        if ui
+                            .small_button(t!("riesgo-antropoceno/soltar-casilla"))
+                            .clicked()
+                        {
+                            seleccion.soltar();
+                        }
+                    });
+                } else {
+                    ui.small(t!("riesgo-antropoceno/fijar-casilla"));
+                }
+            }
             tile_info_indicators(
                 ui,
                 p,
@@ -62,7 +90,7 @@ pub fn indicators(
                 &mut update_draw,
                 &se_player,
             );
-            abrir_corredor = super::riesgo_antropoceno::mostrar(ui, &planet, &params, p);
+            abrir_corredor = super::riesgo_antropoceno::mostrar(ui, &planet, &params, p, fijada);
         })
         .unwrap()
         .response
