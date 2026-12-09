@@ -1,7 +1,6 @@
 //! Corredores experimentales: sesgan el movimiento, no el daño de la extinción.
 use super::{animal, riesgo_antropoceno, sim::CoordsConverter, *};
 use geom::{Coords, Direction};
-use rand::Rng;
 
 pub(crate) const COSTE: u16 = 15;
 const DURACION: u64 = 80;
@@ -96,45 +95,16 @@ pub(crate) fn abrir(
     true
 }
 
-/// Solo desde el tick animal. Mantiene su probabilidad de intentar moverse, pero un
-/// corredor válido da preferencia al destino conectado. No crea ni divide población.
-pub(super) fn mover(
-    planet: &mut Planet,
-    sim: &mut Sim,
+/// Devuelve la ruta solo mientras su destino sigue siendo apto y está libre.
+pub(super) fn destino_preferido(
+    planet: &Planet,
     params: &Params,
-) -> Vec<(Coords, AnimalSize)> {
-    if planet.corredores.is_empty()
-        || !riesgo_antropoceno::disponible(planet)
-        || planet.cycles % params.sim.animal_sim_interval as u64 != 0
-    {
-        return Vec::new();
-    }
-
-    // Se eligen candidatos antes de mover: una llegada no puede abrir una segunda
-    // ruta, ni se puede aprovechar un destino recién vaciado en este mismo tick.
-    let candidatos: Vec<_> = planet
-        .corredores
-        .iter()
-        .filter(|c| c.hasta > planet.cycles)
-        .filter_map(|c| {
-            destino_adecuado(planet, params, c.origen, c.destino, c.id).map(|size| (*c, size))
-        })
-        .collect();
-    let mut llegadas = Vec::new();
-    for (c, size) in candidatos {
-        if llegadas.contains(&(c.origen, size))
-            || destino_adecuado(planet, params, c.origen, c.destino, c.id).is_none()
-            || !sim
-                .rng
-                .random_bool(params.sim.animal_move_weight.clamp(0.0, 1.0))
-        {
-            continue;
-        }
-        let poblacion = planet.map[c.origen].animal[size as usize].take();
-        planet.map[c.destino].animal[size as usize] = poblacion;
-        llegadas.push((c.destino, size));
-    }
-    llegadas
+    origen: Coords,
+    id: AnimalId,
+) -> Option<Coords> {
+    let c = activo(planet, origen, id)?;
+    destino_adecuado(planet, params, origen, c.destino, id)?;
+    Some(c.destino)
 }
 
 #[cfg(test)]
@@ -178,12 +148,17 @@ mod tests {
         // Una oportunidad cierta aísla el mecanismo en la prueba. En producción
         // se usa la frecuencia y probabilidad normales, sin garantizar la llegada.
         params.sim.animal_move_weight = 1.0;
+        params.sim.coef_animal_fisson_a = 0.0;
+        params.sim.coef_animal_kill_by_congestion_a = 0.0;
+        params.sim.base_evolution_prob = 0.0;
+        params.sim.needed_evo_exp_to_evolve = f32::INFINITY;
         (p, params, id, extincion)
     }
 
     #[test]
     fn cuatro_tratamientos_del_aviso_a_la_extincion_miden_proteccion_no_suerte() {
-        let (base, params, id, evento) = preparar();
+        let (base, mut params, id, evento) = preparar();
+        params.sim.animal_growth_speed = 0.0;
         let size = params.animals[&id].size;
         let slot = size as usize;
         for (refugio, corredor, expuesta, golpe) in [
@@ -218,8 +193,15 @@ mod tests {
                 }
                 geologia::advance(&mut p, &mut sim, &params);
                 guardian::advance(&mut p);
-                if mover(&mut p, &mut sim, &params).contains(&(DESTINO, size)) {
-                    assert!(llegada.replace(p.cycles).is_none());
+                // Una sola actualización común, durante el aviso. En el control
+                // se suprime el paseo para aislar la exposición, no para medir tasas.
+                if p.cycles == evento - params.sim.animal_sim_interval as u64 {
+                    let mut aislados = params.clone();
+                    aislados.sim.animal_move_weight = f64::from(u8::from(corredor));
+                    animal::sim_animal(&mut p, &mut sim, &aislados);
+                    if p.map[DESTINO].animal[slot].is_some() {
+                        llegada = Some(p.cycles);
+                    }
                 }
             }
             assert_eq!(llegada.is_some(), corredor);
@@ -242,10 +224,74 @@ mod tests {
         let intervalo = params.sim.animal_sim_interval as u64;
         p.cycles = p.cycles.div_ceil(intervalo) * intervalo;
         let mut sim = Sim::new(&p, &params);
+        let cap = animal::calc_cap(&p, ORIGEN, &params.animals[&id], &params);
+        let ratio = 0.5 / cap;
+        let tope = params.sim.animal_growth_speed_max;
+        let n = 0.5 + (params.sim.animal_growth_speed * ratio * (1.0 - ratio)).clamp(-tope, tope);
+        assert_ne!(n, 0.5);
         animal::sim_animal(&mut p, &mut sim, &params);
         assert!(p.map[ORIGEN].animal[slot].is_none());
-        assert_eq!(p.map[DESTINO].animal[slot].unwrap().n, 0.5);
-        assert_eq!(p.stat.animals[&id], 0.5);
+        let llegada = p.map[DESTINO].animal[slot].unwrap();
+        assert_eq!(llegada.n, n);
+        assert_eq!(llegada.evo_exp, n);
+        assert_eq!(p.stat.animals[&id], n);
+    }
+
+    #[test]
+    fn un_intento_fallido_no_da_una_segunda_oportunidad() {
+        let (mut con, mut params, id, _) = preparar();
+        let size = params.animals[&id].size as usize;
+        assert!(abrir(&mut con, &params, ORIGEN, DESTINO, id));
+        let intervalo = params.sim.animal_sim_interval as u64;
+        con.cycles = con.cycles.div_ceil(intervalo) * intervalo;
+        params.sim.animal_move_weight = 0.2;
+        let mut sin = con.clone();
+        sin.corredores.clear();
+
+        // Elegimos un RNG que falla el primer intento y acertaría un segundo.
+        let rng = (0..100)
+            .map(SmallRng::seed_from_u64)
+            .find(|rng| {
+                use rand::Rng;
+                let mut rng = rng.clone();
+                // Los sorteos de fisión y congestión preceden al movimiento.
+                assert!(!rng.random_bool(0.0));
+                assert!(!rng.random_bool(0.0));
+                !rng.random_bool(0.2) && rng.random_bool(0.2)
+            })
+            .unwrap();
+        let mut sim_con = Sim::new(&con, &params);
+        let mut sim_sin = Sim::new(&sin, &params);
+        sim_con.rng = rng.clone();
+        sim_sin.rng = rng.clone();
+        let mut esperado = rng;
+        use rand::Rng;
+        assert!(!esperado.random_bool(0.0));
+        assert!(!esperado.random_bool(0.0));
+        assert!(!esperado.random_bool(0.2));
+        animal::sim_animal(&mut con, &mut sim_con, &params);
+        animal::sim_animal(&mut sin, &mut sim_sin, &params);
+        assert!(con.map[ORIGEN].animal[size].is_some());
+        assert!(con.map[DESTINO].animal[size].is_none());
+        let siguiente = esperado.random::<u64>();
+        assert_eq!(sim_con.rng.random::<u64>(), siguiente);
+        assert_eq!(sim_sin.rng.random::<u64>(), siguiente);
+    }
+
+    #[test]
+    fn una_baja_en_el_origen_no_escapa_por_el_corredor() {
+        let (mut p, mut params, id, _) = preparar();
+        let slot = params.animals[&id].size as usize;
+        assert!(abrir(&mut p, &params, ORIGEN, DESTINO, id));
+        p.map[ORIGEN].biomass = 0.0;
+        p.map[ORIGEN].animal[slot].as_mut().unwrap().n = params.sim.animal_extinction_threshold;
+        params.sim.animal_growth_speed = 0.1;
+        let intervalo = params.sim.animal_sim_interval as u64;
+        p.cycles = p.cycles.div_ceil(intervalo) * intervalo;
+        let mut sim = Sim::new(&p, &params);
+        animal::sim_animal(&mut p, &mut sim, &params);
+        assert!(p.map[ORIGEN].animal[slot].is_none());
+        assert!(p.map[DESTINO].animal[slot].is_none());
     }
 
     #[test]
@@ -316,14 +362,15 @@ mod tests {
         });
         // Primero prueba solo la ruta original con la plaza ocupada.
         let segundo = p.corredores.pop().unwrap();
-        assert!(mover(&mut p, &mut sim, &params).is_empty());
+        assert!(destino_preferido(&p, &params, ORIGEN, id).is_none());
         assert_eq!(p.map[DESTINO].animal[slot].unwrap().n, 0.9);
         p.map[DESTINO].animal[slot] = None;
         p.corredores.push(segundo);
-        assert_eq!(mover(&mut p, &mut sim, &params), [(DESTINO, size)]);
+        assert_eq!(destino_preferido(&p, &params, ORIGEN, id), Some(DESTINO));
+        animal::sim_animal(&mut p, &mut sim, &params);
         assert!(p.map[ORIGEN].animal[slot].is_none());
         assert!(p.map[Coords(69, 32)].animal[slot].is_none());
-        assert_eq!(p.map[DESTINO].animal[slot].unwrap().n, 0.5);
+        assert!(p.map[DESTINO].animal[slot].is_some());
         p.cycles = r.hasta;
         guardian::advance(&mut p);
         assert!(p.corredores.is_empty());

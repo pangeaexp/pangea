@@ -16,18 +16,28 @@ impl Tile {
     }
 }
 
+struct MovimientoAnimal {
+    hay_corredores: bool,
+    proteccion: Option<Array2d<f32>>,
+    llegadas: Vec<(Coords, AnimalSize)>,
+}
+
 pub fn sim_animal(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     if planet.cycles % params.sim.animal_sim_interval as u64 != 0 {
         return;
     }
 
-    let llegadas = super::corredores::mover(planet, sim, params);
-    let proteccion = super::guardian::proteccion_durante_aviso(planet);
+    let mut movimiento = MovimientoAnimal {
+        hay_corredores: !planet.corredores.is_empty()
+            && super::riesgo_antropoceno::disponible(planet),
+        proteccion: super::guardian::proteccion_durante_aviso(planet),
+        llegadas: Vec::new(),
+    };
     for p in planet.map.iter_idx() {
         for size in AnimalSize::iter() {
-            // Una llegada por corredor ya consumió su actualización animal.
-            if !llegadas.contains(&(p, size)) {
-                process_each_animal(planet, sim, p, size, params, proteccion.as_ref());
+            // La población trasladada ya tuvo su demografía en el origen.
+            if !movimiento.llegadas.contains(&(p, size)) {
+                process_each_animal(planet, sim, p, size, params, &mut movimiento);
             }
         }
     }
@@ -52,7 +62,7 @@ fn process_each_animal(
     p: Coords,
     size: AnimalSize,
     params: &Params,
-    proteccion: Option<&Array2d<f32>>,
+    movimiento: &mut MovimientoAnimal,
 ) {
     let (animal_id, attr, n) = if let Some(ref mut animal) = planet.map[p].animal[size as usize] {
         (animal.id, &params.animals[&animal.id], animal.n)
@@ -115,6 +125,7 @@ fn process_each_animal(
             let animal = planet.map[p].animal[size as usize].as_mut().unwrap();
             animal.n /= 2.0;
             planet.map[*p_target].animal[size as usize] = Some(*animal);
+            movimiento.llegadas.retain(|&l| l != (*p_target, size));
         }
     }
 
@@ -154,6 +165,7 @@ fn process_each_animal(
                         n: 1.0,
                         evo_exp: 0.0,
                     });
+                    movimiento.llegadas.retain(|&l| l != (p_adj, target_attr.size));
                     if !planet.stat.animals.contains_key(&evolve_to) {
                         planet.reports.append(
                             planet.cycles,
@@ -185,20 +197,40 @@ fn process_each_animal(
         return;
     }
 
-    // Random walk
-    if sim.rng.random_bool(params.sim.animal_move_weight) {
-        let dir = *Direction::EIGHT_DIRS.choose(&mut sim.rng).unwrap();
-        if let Some(p_dest) = sim.convert_p_cyclic(p + dir.as_coords()) {
-            // If the destination is empty
-            if planet.map[p_dest].animal[size as usize].is_none() {
-                let cap_dest = calc_cap(planet, p_dest, attr, params);
-                let move_probability = (cap_dest / (cap + 0.001)).clamp(0.0, 1.0);
-                if sim.rng.random_bool(move_probability.into())
-                    && !evitar_salida_durante_aviso(proteccion, p, p_dest, cap, cap_dest)
-                {
-                    planet.map[p_dest].animal[size as usize] =
-                        planet.map[p].animal[size as usize].take();
-                }
+    // Una sola oportunidad de moverse. Un corredor válido elige el destino;
+    // no añade un sorteo antes del paseo ni un paseo si se rechaza el destino.
+    if !sim.rng.random_bool(params.sim.animal_move_weight) {
+        return;
+    }
+    let preferido = if movimiento.hay_corredores {
+        super::corredores::destino_preferido(planet, params, p, animal_id)
+    } else {
+        None
+    };
+    let destino = preferido.or_else(|| {
+        let dir = Direction::EIGHT_DIRS.choose(&mut sim.rng).unwrap();
+        sim.convert_p_cyclic(p + dir.as_coords())
+    });
+    if let Some(p_dest) = destino
+        && planet.map[p_dest].animal[size as usize].is_none()
+    {
+        let cap_dest = calc_cap(planet, p_dest, attr, params);
+        let move_probability = (cap_dest / (cap + 0.001)).clamp(0.0, 1.0);
+        if sim.rng.random_bool(move_probability.into())
+            && !evitar_salida_durante_aviso(
+                movimiento.proteccion.as_ref(),
+                p,
+                p_dest,
+                cap,
+                cap_dest,
+            )
+        {
+            planet.map[p_dest].animal[size as usize] = planet.map[p].animal[size as usize].take();
+            if preferido.is_some()
+                || movimiento.hay_corredores
+                    && super::corredores::activo(planet, p_dest, animal_id).is_some()
+            {
+                movimiento.llegadas.push((p_dest, size));
             }
         }
     }
