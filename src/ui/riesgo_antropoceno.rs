@@ -2,14 +2,20 @@ use bevy_egui::egui;
 use geom::Coords;
 
 use crate::planet::{
-    Params, Planet,
+    AnimalId, Params, Planet, corredores,
     riesgo_antropoceno::{self, Factor},
 };
 
-pub(super) fn mostrar(ui: &mut egui::Ui, planet: &Planet, params: &Params, p: Coords) {
+pub(super) fn mostrar(
+    ui: &mut egui::Ui,
+    planet: &Planet,
+    params: &Params,
+    p: Coords,
+) -> Option<(AnimalId, Coords)> {
     if !riesgo_antropoceno::disponible(planet) {
-        return;
+        return None;
     }
+    let mut abrir = None;
     ui.separator();
     egui::CollapsingHeader::new(t!("riesgo-antropoceno/titulo"))
         .id_salt("antropoceno-riesgo-fauna")
@@ -42,10 +48,27 @@ pub(super) fn mostrar(ui: &mut egui::Ui, planet: &Planet, params: &Params, p: Co
                         ui.label(t!("riesgo-antropoceno", clave));
                     }
                 }
-                if let Some((q, cap)) = r.destino {
+                if let Some(c) = corredores::activo(planet, p, a.id) {
+                    ui.label(
+                        t!("riesgo-antropoceno/corredor-activo"; x = c.destino.0, y = c.destino.1),
+                    );
+                } else if let Some((q, cap)) = r.destino {
                     ui.label(
                         t!("riesgo-antropoceno/destino"; x = q.0, y = q.1, pct = porcentaje(cap)),
                     );
+                    let puede = corredores::puede_abrir(planet, params, p, q, a.id);
+                    if ui
+                        .add_enabled(
+                            puede,
+                            egui::Button::new(
+                                t!("riesgo-antropoceno/abrir-corredor"; coste = corredores::COSTE),
+                            ),
+                        )
+                        .on_disabled_hover_text(t!("riesgo-antropoceno/corredor-no-disponible"))
+                        .clicked()
+                    {
+                        abrir = Some((a.id, q));
+                    }
                 } else if !r.limites.is_empty() {
                     ui.label(t!("riesgo-antropoceno/sin-destino"));
                 }
@@ -56,6 +79,7 @@ pub(super) fn mostrar(ui: &mut egui::Ui, planet: &Planet, params: &Params, p: Co
                 ui.label(t!("riesgo-antropoceno/sin-fauna"));
             }
         });
+    abrir
 }
 
 fn porcentaje(fraccion: f32) -> String {

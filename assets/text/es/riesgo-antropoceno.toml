@@ -13,3 +13,7 @@ destino = "Mejor destino vecino: [{$x}, {$y}], {$pct} %."
 sin-destino = "No hay un destino vecino mejor y libre."
 sin-fauna = "No se ven poblaciones en esta casilla."
 nota = "La aptitud describe las condiciones actuales, no la probabilidad de sobrevivir. El destino no garantiza una migración."
+
+abrir-corredor = "Abrir corredor · {$coste} energía"
+corredor-activo = "Corredor activo hacia [{$x}, {$y}]. Facilita el desplazamiento; no protege por sí solo."
+corredor-no-disponible = "No hay energía suficiente o se alcanzó el límite de corredores."

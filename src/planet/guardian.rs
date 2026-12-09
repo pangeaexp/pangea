@@ -111,6 +111,7 @@ pub fn advance(planet: &mut Planet) {
         return;
     }
     let cycles = planet.cycles;
+    planet.corredores.retain(|c| c.hasta > cycles);
     let g = &mut planet.guardian;
     g.energia = (g.energia + ENERGIA_POR_CICLO).min(ENERGIA_MAX);
     g.refugios.retain(|r| r.hasta > cycles);

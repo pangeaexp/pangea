@@ -21,9 +21,13 @@ pub fn sim_animal(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         return;
     }
 
+    let llegadas = super::corredores::mover(planet, sim, params);
     for p in planet.map.iter_idx() {
         for size in AnimalSize::iter() {
-            process_each_animal(planet, sim, p, size, params);
+            // Una llegada por corredor ya consumió su actualización animal.
+            if !llegadas.contains(&(p, size)) {
+                process_each_animal(planet, sim, p, size, params);
+            }
         }
     }
 
