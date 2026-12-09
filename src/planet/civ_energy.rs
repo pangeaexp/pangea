@@ -75,6 +75,30 @@ pub fn update_civ_energy(planet: &Planet, sim: &mut Sim, params: &Params) {
         }
     }
 
+    // Pangea: en La Tierra el carbón, el petróleo y el gas se comercian por todo el mundo, así que
+    // cada civilización saca los fósiles de las cuencas más ricas del planeta, no solo de las
+    // casillas que la rodean.
+    if super::guardian::activo(planet) {
+        let mut cuencas = std::collections::BTreeMap::new();
+        for p in planet.map.iter_idx() {
+            let available = planet.map[p].buried_carbon - params.sim.buried_carbon_energy_threshold;
+            if available > 0.0
+                && planet.height_above_sea_level(p) > params.sim.max_depth_undersea_resource
+            {
+                cuencas.insert(
+                    ordered_float::NotNan::new(available).expect("invalid buried carbon value"),
+                    p,
+                );
+                if cuencas.len() > params.sim.n_tiles_fossil_fuel_mine {
+                    cuencas.pop_first();
+                }
+            }
+        }
+        for (_, sum_values) in sim.civ_sum.iter_mut() {
+            sum_values.fossil_fuel_src_tiles = cuencas.clone();
+        }
+    }
+
     for (_, sum_values) in sim.civ_sum.iter_mut() {
         let available_fossil_fuel_mass = sum_values
             .fossil_fuel_src_tiles
@@ -243,7 +267,10 @@ pub fn process_settlement_energy(
         let src = src as usize;
         let req = demand * params.sim.energy_source_waste_by_age[age][src];
         let supply = supply[src] - consume[src];
-        let supply = if src == EnergySource::Gift as usize {
+        // Pangea: en La Tierra el fósil que la civilización ha dejado de usar tampoco se pierde.
+        let supply = if src == EnergySource::Gift as usize
+            || (src == EnergySource::FossilFuel as usize && super::guardian::activo(planet))
+        {
             supply * limit_by_control[src]
         } else {
             supply

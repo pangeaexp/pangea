@@ -487,8 +487,7 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
             planet.atmo.aerosol += 1.0;
         }
         Causa::Humana => {
-            // Emisiones acumuladas y deforestación.
-            escalar_gas(planet, GasKind::CarbonDioxide, 1.3);
+            // Las emisiones ya las lleva `antropoceno`, año a año; aquí queda la contaminación.
             planet.atmo.aerosol += 0.2;
         }
         Causa::Calor => {
@@ -803,8 +802,17 @@ mod tests {
         };
         planet.linajes_ocultos.clear();
         planet.temperaturas_recientes.clear();
+        planet.carbono_humano = Default::default();
         let datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 17 campos; los cinco últimos son guardian ([0.0f32, []]),
+        // Planet es un array de 18 campos; el último, carbono_humano (antes del PR 19 no estaba).
+        assert_eq!(datos[..3], [0xdc, 0, 18]);
+        let cola = rmp_serde::to_vec(&super::super::antropoceno::CarbonoHumano::default()).unwrap();
+        assert!(datos.ends_with(&cola));
+        let mut datos = datos[..datos.len() - cola.len()].to_vec();
+        datos[2] = 17;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert!(vieja.carbono_humano.temp_preindustrial.is_none());
+        // Sin carbono_humano quedan 17 campos; los cinco últimos son guardian ([0.0f32, []]),
         // linajes_ocultos ([]), linajes_al_dia (true), reloj (1) y temperaturas_recientes ([]).
         assert_eq!(datos[..3], [0xdc, 0, 17]);
         assert!(datos.ends_with(&[0x90, 0xc3, 0x01, 0x90]));
@@ -894,6 +902,30 @@ mod tests {
                         v.1 = m;
                     }
                 }
+            }
+            if planet.cycles > CICLO_PRESENTE - 80
+                && planet.cycles % 5 == 0
+                && let Some(c) = planet.civs.get(&humano)
+            {
+                let e = &c.total_energy_consumption;
+                let total: f32 = e.iter().sum();
+                eprintln!(
+                    "civ {} ({:.0} años): pob {:.0}, asent {}, energía {:.3e}, fósil {:.0} %, nuclear {:.0} %, solar {:.0} %, emite {:.1} GtC/año (total {:.0}), limpia {:.2}, CO₂ {:.1} Pa, T {:.2}, calentamiento {:.2}",
+                    planet.cycles,
+                    ma(planet.cycles) * 1e6,
+                    c.total_pop,
+                    c.total_settlement.iter().sum::<u32>(),
+                    total,
+                    e[EnergySource::FossilFuel as usize] / total * 100.0,
+                    e[EnergySource::Nuclear as usize] / total * 100.0,
+                    e[EnergySource::SolarWind as usize] / total * 100.0,
+                    planet.carbono_humano.emision_anual,
+                    planet.carbono_humano.emitido,
+                    planet.carbono_humano.limpia,
+                    planet.atmo.partial_pressure(GasKind::CarbonDioxide) * 101325.0,
+                    planet.stat.average_air_temp - KELVIN_CELSIUS,
+                    super::super::antropoceno::calentamiento(&planet).unwrap_or(0.0),
+                );
             }
             if planet.cycles % 200 == 0 {
                 let animales: usize = planet

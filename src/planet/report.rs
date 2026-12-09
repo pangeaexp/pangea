@@ -182,6 +182,10 @@ pub enum ReportContent {
     EventPresenteSinIndustria {
         edad: CivilizationAge,
     },
+    // Pangea: Antropoceno. También al final.
+    EventCalentamiento {
+        grados: f32,
+    },
 }
 
 impl ReportContent {

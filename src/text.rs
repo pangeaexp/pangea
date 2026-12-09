@@ -94,6 +94,10 @@ impl Report {
                 Notice,
                 t!("geologia/report-presente-sin-industria"; edad = t!("age", edad)),
             ),
+            ReportContent::EventCalentamiento { grados } => (
+                Warn,
+                t!("geologia/report-calentamiento"; grados = format!("{:.1}", grados).replace('.', ",")),
+            ),
             ReportContent::EventSinCivilizacion {} => {
                 (Warn, t!("geologia/report-sin-civilizacion"))
             }

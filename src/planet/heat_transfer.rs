@@ -160,8 +160,11 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
 
     // Set calculated new temperature
     let mut sum_temp = 0.0;
+    // Pangea: calentamiento por el CO₂ humano, con su propio ritmo (ver `antropoceno`).
+    let calor_humano = planet.carbono_humano.calentamiento_co2();
+    planet.carbono_humano.aplicado = calor_humano;
     for p in map_iter_idx {
-        let t = sim.atemp[p];
+        let t = sim.atemp[p] + calor_humano;
         planet.map[p].temp = t;
         sum_temp += t as f64;
     }
