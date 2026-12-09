@@ -105,6 +105,9 @@ impl Report {
                     t!("marte/report-logro"; logro = t!("marte/logro", &id)),
                 )
             }
+            ReportContent::EventEdadDetenida { edad } => {
+                (Warn, t!("geologia/edad-detenida", edad.as_ref()))
+            }
             ReportContent::EventSinCivilizacion {} => {
                 (Warn, t!("geologia/report-sin-civilizacion"))
             }

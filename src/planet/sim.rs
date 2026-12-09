@@ -80,6 +80,10 @@ pub struct Sim {
     pub preparando: bool,
     /// Pangea: especies con descendientes por llegar que estaban en el mapa el ciclo anterior.
     pub con_descendencia: Vec<AnimalId>,
+    /// Pangea: casillas donde ha nacido un asentamiento en este ciclo. En La Tierra no se
+    /// simulan hasta el ciclo siguiente: si no, el que nace en una casilla posterior del recorrido
+    /// cuenta dos veces los años del ciclo y vuelve a extenderse en el mismo ciclo.
+    pub nacidos: Vec<Coords>,
 }
 
 impl Sim {
@@ -137,6 +141,7 @@ impl Sim {
             capitulos: Vec::new(),
             preparando: false,
             con_descendencia: Vec::new(),
+            nacidos: Vec::new(),
         }
     }
 

@@ -190,6 +190,10 @@ pub enum ReportContent {
     EventLogroMarte {
         logro: u8,
     },
+    // Pangea: un hito de la civilización se retrasa por una condición natural. También al final.
+    EventEdadDetenida {
+        edad: CivilizationAge,
+    },
 }
 
 impl ReportContent {

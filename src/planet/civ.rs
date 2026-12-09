@@ -11,15 +11,28 @@ pub type Civs = fnv::FnvHashMap<AnimalId, Civilization>;
 
 const SETTLEMENT_STATE_UPDATE_INTERVAL_CYCLES: u16 = 8;
 const SETTLEMENT_RANDOM_EVENT_INTERVAL_CYCLES: u64 = 10;
+/// Pangea: años entre intentos de expansión de un asentamiento de La Tierra: los de gaia-maker
+/// (cada 7 ciclos) con el reloj del Holoceno (50 años por ciclo).
+const ANOS_ENTRE_EXPANSIONES: f32 = 350.0;
+/// Pangea: intentos de expansión como mucho por ciclo de expansión.
+const MAX_EXPANSIONES: f32 = 20.0;
 
 pub fn sim_civs(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     let exodus_civ_id = planet.events.in_exodus_civ();
+    let tierra = super::guardian::activo(planet);
+    sim.nacidos.clear();
 
     for p in planet.map.iter_idx() {
         let Some(Structure::Settlement(mut settlement)) = planet.map[p].structure else {
             continue;
         };
         let animal_id = settlement.id;
+        if tierra && sim.nacidos.contains(&p) {
+            let civ_sum_values = sim.civ_sum.get_mut(animal_id);
+            civ_sum_values.total_settlement[settlement.age as usize] += 1;
+            civ_sum_values.total_pop += settlement.pop as f64;
+            continue;
+        }
         let animal_attr = &params.animals[&animal_id];
         let cr = sim.settlement_cr[p];
 
@@ -107,7 +120,22 @@ pub fn sim_civs(planet: &mut Planet, sim: &mut Sim, params: &Params) {
 
         // Settlement spreading
         if planet.cycles % params.sim.settlement_spread_interval_cycles == 0 {
-            spread_settlement(planet, sim, p, &settlement, params, animal_attr);
+            // Pangea: en La Tierra los intentos van por años, no por ciclos. Con el reloj lento
+            // del Paleolítico (1.000 años por ciclo) los cazadores-recolectores tendrían si no
+            // unos 40 intentos en 300.000 años y no saldrían de su región, cuando en la historia
+            // real llegaron a todos los continentes menos la Antártida.
+            let intentos = if tierra {
+                let anos = super::geologia::anos_por_ciclo(planet.cycles) as f32
+                    * params.sim.settlement_spread_interval_cycles as f32;
+                (anos / ANOS_ENTRE_EXPANSIONES)
+                    .round()
+                    .clamp(1.0, MAX_EXPANSIONES) as u32
+            } else {
+                1
+            };
+            for _ in 0..intentos {
+                spread_settlement(planet, sim, p, &settlement, params, animal_attr);
+            }
         }
 
         debug_assert!(settlement.pop > 0.0, "{}", settlement.pop);
@@ -266,6 +294,7 @@ fn spread_settlement(
         }
     }
     if let Some(p_target) = target_tiles.choose(&mut sim.rng) {
+        sim.nacidos.push(*p_target);
         planet.map[*p_target].structure = Some(Structure::Settlement(Settlement {
             pop: params.sim.settlement_init_pop[settlement.age as usize],
             ..*settlement

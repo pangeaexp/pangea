@@ -163,6 +163,9 @@ pub struct Planet {
     /// Programa de Marte de la civilización (ver `marte`).
     #[serde(default)]
     pub marte: marte::Marte,
+    /// Hitos de la civilización que se retrasan (ver `edades::vigilar`).
+    #[serde(default)]
+    pub hitos: edades::Hitos,
 }
 
 impl Planet {
@@ -189,6 +192,7 @@ impl Planet {
         self::civ::sim_civs(self, sim, params);
         self::antropoceno::advance(self, params);
         self::marte::advance(self, sim);
+        self::edades::vigilar(self, sim, params);
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
         self::edades::registrar_temperatura(self);
