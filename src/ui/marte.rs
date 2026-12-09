@@ -145,7 +145,11 @@ fn condicion(planet: &Planet, n: u8, espaciales: u32) -> String {
         ),
         2 => t!("marte/condicion-2"; n = espaciales, anos = coma(m.anos_espacio, 0)),
         3 => t!("marte/condicion-3"; anos = coma(m.anos_base, 0)),
-        4 => t!("marte/condicion-4"; grados = coma(m.calor, 1)),
+        4 => t!(
+            "marte/condicion-4";
+            grados = coma(m.calor, 1),
+            produccion = coma(m.produccion * 100.0, 0)
+        ),
         5 => t!("marte/condicion-5"; anos = coma(m.anos_agua, 0)),
         _ => t!("marte/condicion-6"; pct = coma(m.progreso_oxigeno() * 100.0, 1)),
     }

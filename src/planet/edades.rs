@@ -159,6 +159,73 @@ pub fn avanzar(
     }
 }
 
+/// Años seguidos sin que ningún asentamiento de la edad más avanzada cumpla la condición de la
+/// siguiente para avisar al jugador de por qué no llega.
+pub const ANOS_AVISO_DETENIDA: f32 = 1_000.0;
+
+/// Seguimiento de los hitos que se retrasan, para avisar una vez por edad.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hitos {
+    /// Edad más avanzada de los asentamientos humanos en el último ciclo.
+    pub edad: u8,
+    /// Años seguidos sin que se cumpla la condición de la edad siguiente.
+    pub anos_detenida: f32,
+    /// Edades ya avisadas (bit i = edad i).
+    pub avisadas: u8,
+}
+
+/// Mira si la civilización humana está detenida por una condición natural y avisa de cuál.
+pub fn vigilar(planet: &mut Planet, sim: &Sim, params: &Params) {
+    if !guardian::activo(planet) {
+        return;
+    }
+    let Some(humano) = AnimalId::from(super::especies::HUMANO).ok() else {
+        return;
+    };
+    let mut edad = None;
+    let mut posiciones = Vec::new();
+    for p in planet.map.iter_idx() {
+        if let Some(Structure::Settlement(s)) = &planet.map[p].structure
+            && s.id == humano
+        {
+            if edad.is_none_or(|e| s.age > e) {
+                edad = Some(s.age);
+                posiciones.clear();
+            }
+            if Some(s.age) == edad {
+                posiciones.push(p);
+            }
+        }
+    }
+    let Some(edad) = edad else {
+        return;
+    };
+    let anos = geologia::anos_por_ciclo(planet.cycles) as f32;
+    let c = condicion(edad);
+    // Antes del Holoceno el clima real no era estable: la agricultura no se espera todavía.
+    let esperada = c != Condicion::Ninguna
+        && !(c == Condicion::ClimaEstable && geologia::ma(planet.cycles) < MA_HOLOCENO);
+    let detenida = esperada && !posiciones.iter().any(|&p| se_cumple(c, planet, sim, p, params));
+    let h = &mut planet.hitos;
+    if h.edad != edad as u8 {
+        h.edad = edad as u8;
+        h.anos_detenida = 0.0;
+    }
+    if detenida {
+        h.anos_detenida += anos;
+    } else {
+        h.anos_detenida = 0.0;
+    }
+    let bit = 1u8 << (edad as u8);
+    if h.anos_detenida >= ANOS_AVISO_DETENIDA && h.avisadas & bit == 0 {
+        h.avisadas |= bit;
+        planet
+            .reports
+            .append(planet.cycles, ReportContent::EventEdadDetenida { edad });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

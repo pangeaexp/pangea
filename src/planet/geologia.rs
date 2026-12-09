@@ -804,9 +804,17 @@ mod tests {
         planet.temperaturas_recientes.clear();
         planet.carbono_humano = Default::default();
         planet.marte = Default::default();
+        planet.hitos = Default::default();
         let datos = rmp_serde::to_vec(&planet).unwrap();
-        // Planet es un array de 19 campos; el último, marte (antes de la fase 6 no estaba).
-        assert_eq!(datos[..3], [0xdc, 0, 19]);
+        // Planet es un array de 20 campos; el último, hitos (antes de la fase 7 no estaba).
+        assert_eq!(datos[..3], [0xdc, 0, 20]);
+        let cola = rmp_serde::to_vec(&super::super::edades::Hitos::default()).unwrap();
+        assert!(datos.ends_with(&cola));
+        let mut datos = datos[..datos.len() - cola.len()].to_vec();
+        datos[2] = 19;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert_eq!(vieja.hitos, super::super::edades::Hitos::default());
+        // Sin hitos quedan 19; el último, marte (antes de la fase 6 no estaba).
         let cola = rmp_serde::to_vec(&super::super::marte::Marte::default()).unwrap();
         assert!(datos.ends_with(&cola));
         let mut datos = datos[..datos.len() - cola.len()].to_vec();
@@ -890,8 +898,17 @@ mod tests {
         let mut edad_humana: Option<CivilizationAge> = None;
         while planet.cycles < hasta {
             let logros_antes = planet.marte.logros;
+            let avisadas_antes = planet.hitos.avisadas;
             planet.advance(&mut sim, &params);
             sim.capitulos.clear();
+            if planet.hitos.avisadas != avisadas_antes {
+                eprintln!(
+                    "AVISO EDAD DETENIDA {:06b} en {} ({:.0} años)",
+                    planet.hitos.avisadas,
+                    planet.cycles,
+                    ma(planet.cycles) * 1e6
+                );
+            }
             if planet.marte.logros != logros_antes {
                 eprintln!(
                     "LOGRO MARTE {:06b} en {} ({:.0} años)",

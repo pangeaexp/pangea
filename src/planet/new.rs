@@ -40,6 +40,7 @@ impl Planet {
             temperaturas_recientes: Default::default(),
             carbono_humano: Default::default(),
             marte: Default::default(),
+            hitos: Default::default(),
         };
 
         for (&kind, &n) in &start_params.space_buildings {

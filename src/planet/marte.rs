@@ -5,13 +5,14 @@
 //!
 //! 1. Energía limpia: más de la mitad de la energía no es fósil y el calentamiento por CO₂ ha
 //!    dejado de subir.
-//! 2. Industria en la Luna y en órbita: asentamientos en la edad espacial, sin que el calor
-//!    recorte su población, durante 50 años seguidos.
+//! 2. Industria en la Luna y en órbita: asentamientos en la edad espacial, con una población que
+//!    no baja, durante 50 años seguidos.
 //! 3. Base permanente en Marte: con los dos anteriores, unos 30 años de viajes (una ventana de
 //!    lanzamiento cada 26 meses) hasta que la base se sostiene.
 //! 4. Calentar Marte: fábricas de la base sueltan nanovarillas que retienen el calor. Con unos
 //!    30 litros por segundo calientan Marte más de 30 K en pocos años; caen en una década, así
-//!    que hay que reponerlas siempre (Ansari y otros, 2024). Con el calor se libera el CO₂ del
+//!    que hay que reponerlas siempre (Ansari y otros, 2024). Las fábricas tardan un siglo en
+//!    llegar a ese ritmo (estimación del juego). Con el calor se libera el CO₂ del
 //!    casquete y del suelo, pero solo llega a unos 20 mbar (Jakosky y Edwards, 2018).
 //! 5. Vida pionera: con agua líquida en verano, microbios y líquenes traídos de La Tierra
 //!    sobreviven y se extienden. Es el final de la partida.
@@ -55,8 +56,13 @@ const ASENTAMIENTOS_ESPACIO: u32 = 3;
 const ANOS_ESPACIO: f32 = 50.0;
 /// Años de viajes hasta que la base se sostiene.
 const ANOS_BASE: f32 = 30.0;
-/// Años de veranos con agua hasta que la vida traída de La Tierra arraiga.
-const ANOS_VIDA_ARRAIGA: f32 = 20.0;
+/// Años de veranos con agua hasta que la vida traída de La Tierra arraiga: microbios y líquenes
+/// escogidos y adaptados, y tiempo para ver que sobreviven a los inviernos. Estimación del juego.
+const ANOS_VIDA_ARRAIGA: f32 = 50.0;
+/// Años que tardan las fábricas de la base en llegar a los 30 litros por segundo de nanovarillas.
+/// Estimación del juego: Ansari y otros calculan el material, no el tiempo de construir la
+/// industria en Marte.
+const ANOS_FABRICAS: f32 = 100.0;
 /// Crecimiento de la vida pionera por año, con agua líquida.
 const CRECE_VIDA: f64 = 0.05;
 /// Retroceso de la vida por año sin agua líquida.
@@ -94,6 +100,10 @@ pub struct Marte {
     pub vida: f32,
     /// Años con vida pionera haciendo fotosíntesis.
     pub anos_vida: f64,
+    /// Producción de nanovarillas de la base, de 0 a 1 (1 = 30 litros por segundo).
+    pub produccion: f32,
+    /// Población humana del ciclo anterior, para saber si le sobra gente.
+    pub pob_anterior: f32,
 }
 
 impl Default for Marte {
@@ -110,6 +120,8 @@ impl Default for Marte {
             anos_agua: 0.0,
             vida: 0.0,
             anos_vida: 0.0,
+            produccion: 0.0,
+            pob_anterior: 0.0,
         }
     }
 }
@@ -163,7 +175,7 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
     let anos = geologia::anos_por_ciclo(planet.cycles);
     let cycles = planet.cycles;
     let espaciales = asentamientos_espaciales(planet);
-    let sin_dano = super::antropoceno::capacidad_por_calor(planet) >= 0.95;
+    let pob: f32 = planet.civs.values().map(|c| c.total_pop).sum();
     let limpia = planet.carbono_humano.limpia;
     let calor_co2 = planet.carbono_humano.calentamiento_co2();
     let mut nuevos = Vec::new();
@@ -180,8 +192,10 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
         nuevos.push(1);
     }
 
-    // 2. Industria en la Luna y en órbita
-    if espaciales >= ASENTAMIENTOS_ESPACIO && sin_dano {
+    // 2. Industria en la Luna y en órbita: le sobra gente si la población no baja
+    let sobra_gente = pob >= m.pob_anterior * 0.99;
+    m.pob_anterior = pob;
+    if espaciales >= ASENTAMIENTOS_ESPACIO && sobra_gente {
         m.anos_espacio += anos as f32;
     } else if !m.tiene(2) {
         m.anos_espacio = 0.0;
@@ -202,9 +216,14 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
         }
     }
 
-    // 4. Calentar Marte: las nanovarillas se reponen mientras haya base y programa
-    let objetivo = if (m.tiene(3) || nuevos.contains(&3)) && programa {
-        CALOR_NANO
+    // 4. Calentar Marte: las fábricas de la base crecen y reponen las nanovarillas mientras
+    // siga el programa
+    let base = m.tiene(3) || nuevos.contains(&3);
+    if base && programa {
+        m.produccion = (m.produccion + anos as f32 / ANOS_FABRICAS).min(1.0);
+    }
+    let objetivo = if base && programa {
+        CALOR_NANO * m.produccion
     } else {
         0.0
     };
@@ -221,7 +240,7 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
 
     // 5. Vida pionera
     let agua = m.agua_liquida();
-    if agua && (m.tiene(3) || nuevos.contains(&3)) {
+    if agua && base {
         m.anos_agua += anos as f32;
     }
     if !m.tiene(5) && m.tiene(4) && m.anos_agua >= ANOS_VIDA_ARRAIGA {
@@ -270,6 +289,19 @@ mod tests {
         assert!(v.is_finite() && (v - 1.0).abs() < 1e-6);
         let v = logistica(0.01, CRECE_VIDA * 25.0);
         assert!(v > 0.01 && v < 0.05);
+    }
+
+    #[test]
+    fn carga_marte_sin_produccion() {
+        // Marte de la fase 6, sin el campo produccion
+        let mut datos = rmp_serde::to_vec(&Marte::default()).unwrap();
+        // Los dos últimos campos (produccion y pob_anterior, 0.0 cada uno) no estaban
+        assert_eq!(datos[0], 0x90 | 13);
+        datos[0] = 0x90 | 11;
+        let cola = rmp_serde::to_vec(&0.0f32).unwrap();
+        datos.truncate(datos.len() - 2 * cola.len());
+        let m: Marte = rmp_serde::from_slice(&datos).unwrap();
+        assert_eq!(m, Marte::default());
     }
 
     #[test]

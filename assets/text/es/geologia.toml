@@ -84,3 +84,11 @@ sexta = "Causa: la humanidad. Su civilización ocupa la tierra firme y el calent
 impacto-futuro = "Causa: otro asteroide. Es una predicción del juego: en 500 millones de años han caído varios y volverá a pasar. Habrá incendios y un invierno de impacto, y se llevará cerca del 60 % de las especies."
 anoxia-atlantico = "Causa: al cerrarse el Atlántico, sus aguas dejan de mezclarse y se quedan sin oxígeno. Es una invención del juego, inspirada en el Pérmico, no una predicción científica. Bajarán el oxígeno y el CO₂, y se llevará cerca del 70 % de las especies."
 calor-pangea-2 = "Causa: el calor del supercontinente. Lejos del mar, con los volcanes del choque de continentes y un Sol un poco más brillante, gran parte de la tierra firme pasará de 40 °C (Farnsworth y otros, 2023). Se llevará cerca del 85 % de las especies."
+
+[geologia.edad-detenida]
+stone = "La agricultura se retrasa: hace 1.000 años que el clima de la partida no se mantiene estable (su temperatura media oscila más de 1,5 °C en 20 ciclos). Sin un clima como el del Holoceno no hay cosechas fiables. Los bosques y turberas reforzados ayudan a estabilizarlo."
+bronze = "La Edad del Hierro se retrasa: hace 1.000 años que ningún asentamiento de la Edad del Bronce tiene bosques cerca para hacer el carbón vegetal con que se funde el hierro."
+iron = "La industria se retrasa: hace 1.000 años que ningún asentamiento de la Edad del Hierro tiene carbón enterrado a su alcance (unos 4.000 km). El carbón sale de bosques y turberas enterrados hace cientos de millones de años."
+industrial = ""
+atomic = ""
+early-space = ""
