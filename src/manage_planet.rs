@@ -27,6 +27,8 @@ pub struct GlobalData {
 #[derive(Clone, Debug, Event)]
 pub enum ManagePlanet {
     New(StartParams),
+    #[cfg(feature = "futurica_lab")]
+    AbrirEnsayoFuturica,
     Save {
         auto: bool,
         _new_name: Option<String>,
@@ -284,7 +286,22 @@ fn manage_planet(
     let Some(e) = er_manage_planet.read().next() else {
         return;
     };
+    #[cfg(feature = "futurica_lab")]
+    if matches!(e, ManagePlanet::AbrirEnsayoFuturica) {
+        let (p, sim) = crate::planet::futurica::escenario(&params);
+        let q = crate::planet::futurica::ZORRO_OESTE;
+        ew_centering.send(Centering::new(
+            (Vec2::new(q.0 as f32, q.1 as f32) + Vec2::splat(0.5)) * TILE_SIZE,
+        ));
+        command.insert_resource(p);
+        command.insert_resource(sim);
+        ew_switch_planet.send_default();
+        next_game_state.set(GameState::Running);
+        return;
+    }
     let new_planet = match e {
+        #[cfg(feature = "futurica_lab")]
+        ManagePlanet::AbrirEnsayoFuturica => unreachable!(),
         ManagePlanet::New(start_params) => {
             let mut planet = Planet::new(start_params, &params);
             let sub_dir_name = sanitize_filename::sanitize_with_options(
@@ -316,6 +333,13 @@ fn manage_planet(
             Some(planet)
         }
         ManagePlanet::Save { auto, .. } => {
+            #[cfg(feature = "futurica_lab")]
+            if planet
+                .as_ref()
+                .is_some_and(|p| p.basics.name == crate::planet::futurica::NOMBRE)
+            {
+                return;
+            }
             match crate::saveload::save_to(planet.as_ref().unwrap(), &mut save_state, *auto) {
                 Ok((save_sub_dir, n)) => {
                     global_data.latest_save_dir_file = Some((save_sub_dir, *auto, n));

@@ -56,6 +56,10 @@ pub fn dialogs(
                 });
                 ui.separator();
                 ui.label(texto);
+                #[cfg(feature = "futurica_lab")]
+                if matches!(content, crate::planet::ReportContent::EventExtincionCerca { id } if id.as_str() == "sexta") {
+                    ui.label("En esta pausa, fija una población en el mapa y elige «Ensayar dos futuros».");
+                }
                 ui.separator();
                 ui.vertical_centered(|ui| {
                     if ui.button(t!("geologia/continuar")).clicked() {

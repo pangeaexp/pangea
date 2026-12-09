@@ -199,8 +199,22 @@ pub fn sim_biome(planet: &mut Planet, sim: &mut Sim, params: &Params) {
 }
 
 fn process_biome_transition(planet: &mut Planet, sim: &Sim, params: &Params) {
-    planet.map.par_iter_mut().for_each(|tile| {
-        let mut rng = misc::get_rng();
+    planet.map.par_iter_mut().enumerate().for_each(|(i, tile)| {
+        #[cfg(not(feature = "futurica_lab"))]
+        let mut rng = {
+            let _ = i;
+            misc::get_rng()
+        };
+        #[cfg(feature = "futurica_lab")]
+        let mut rng = match sim.semilla_futurica {
+            Some(seed) => {
+                use rand::SeedableRng;
+                rand::rngs::SmallRng::seed_from_u64(
+                    seed ^ planet.cycles.wrapping_mul(0x9e3779b97f4a7c15) ^ i as u64,
+                )
+            }
+            None => misc::get_rng(),
+        };
         let current_biome = tile.biome;
         let current_priority = if check_requirements(tile, current_biome, params) {
             params.biomes[&current_biome].priority
