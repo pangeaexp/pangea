@@ -231,9 +231,7 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
     if m.tiene(5) || nuevos.contains(&5) {
         let v = m.vida.max(0.01) as f64;
         m.vida = if agua {
-            // Crecimiento logístico exacto para pasos de cualquier tamaño
-            let e = (CRECE_VIDA * anos).exp();
-            (v * e / (1.0 - v + v * e)) as f32
+            (logistica(v, CRECE_VIDA * anos)) as f32
         } else {
             (v * (-MENGUA_VIDA * anos).exp()) as f32
         };
@@ -256,9 +254,23 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
     }
 }
 
+/// Crecimiento logístico exacto tras un tiempo `rt` (ritmo × años). Con exponente negativo para
+/// que no se desborde con los pasos de 50.000 años del futuro.
+fn logistica(v: f64, rt: f64) -> f64 {
+    v / (v + (1.0 - v) * (-rt).exp())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vida_con_pasos_geologicos() {
+        let v = logistica(0.01, CRECE_VIDA * 50_000.0);
+        assert!(v.is_finite() && (v - 1.0).abs() < 1e-6);
+        let v = logistica(0.01, CRECE_VIDA * 25.0);
+        assert!(v > 0.01 && v < 0.05);
+    }
 
     #[test]
     fn marte_sin_programa_no_cambia() {
