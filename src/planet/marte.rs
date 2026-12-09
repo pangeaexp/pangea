@@ -143,9 +143,10 @@ impl Marte {
             && self.presion > PUNTO_TRIPLE
     }
 
-    /// ¿Fabrica la base nanovarillas?
-    pub fn calentando(&self) -> bool {
-        self.tiene(3)
+    /// Producción actual de nanovarillas [L/s]. Una base ya lograda
+    /// no fabrica si se perdió la edad espacial.
+    pub fn nanovarillas_actuales(&self, espaciales: u32) -> Option<f32> {
+        (self.tiene(3) && espaciales > 0).then_some(30.0 * self.produccion)
     }
 
     /// Progreso del aire respirable (0 a 1).
@@ -160,7 +161,7 @@ impl Marte {
 }
 
 /// Asentamientos de la civilización en la edad espacial.
-fn asentamientos_espaciales(planet: &Planet) -> u32 {
+pub fn asentamientos_espaciales(planet: &Planet) -> u32 {
     planet
         .civs
         .values()
@@ -314,6 +315,76 @@ mod tests {
         assert_eq!(m.temperatura(), TEMP_INICIAL);
         assert!(!m.agua_liquida());
         assert_eq!(m.siguiente(), Some(1));
+    }
+
+    #[test]
+    fn nanovarillas_solo_con_base_y_edad_espacial() {
+        let mut m = Marte {
+            produccion: 0.4,
+            ..Default::default()
+        };
+        assert_eq!(m.nanovarillas_actuales(3), None);
+        m.logros = 0b111;
+        assert_eq!(m.nanovarillas_actuales(0), None);
+        assert_eq!(m.nanovarillas_actuales(1), Some(12.0));
+        m.produccion = 1.0;
+        assert_eq!(m.nanovarillas_actuales(1), Some(30.0));
+    }
+
+    #[test]
+    fn el_programa_pausa_reanuda_y_registra_la_vida_pionera() {
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let mut sim = Sim::new(&planet, &params);
+        planet.cycles = geologia::CICLO_PRESENTE;
+        planet.marte = Marte {
+            logros: 0b111,
+            produccion: 0.5,
+            calor: 15.0,
+            ..Default::default()
+        };
+        let humano = AnimalId::from(super::super::especies::HUMANO).unwrap();
+        let edad_espacial = CivilizationAge::EarlySpace as usize;
+
+        // Se pierde la edad espacial con una base ya construida: el panel
+        // no anuncia producción y el planeta pierde calor.
+        advance(&mut planet, &mut sim);
+        assert!(planet.marte.calor < 15.0);
+        assert_eq!(planet.marte.produccion, 0.5);
+        assert_eq!(
+            planet
+                .marte
+                .nanovarillas_actuales(asentamientos_espaciales(&planet)),
+            None
+        );
+
+        // Al recuperarla, la producción vuelve y llega la victoria.
+        let mut civ = Civilization::default();
+        civ.total_settlement[edad_espacial] = 3;
+        planet.civs.insert(humano, civ);
+        for _ in 0..10 {
+            planet.cycles += 1;
+            advance(&mut planet, &mut sim);
+        }
+        assert!(planet.marte.agua_liquida());
+        assert!(planet.marte.tiene(LOGRO_FINAL));
+        assert_eq!(
+            planet
+                .marte
+                .nanovarillas_actuales(asentamientos_espaciales(&planet)),
+            Some(30.0)
+        );
+        assert_eq!(
+            planet
+                .reports
+                .iter()
+                .filter(|r| matches!(&r.content,
+                    ReportContent::EventLogroMarte { logro } if *logro == LOGRO_FINAL
+                ))
+                .count(),
+            1
+        );
     }
 
     #[test]

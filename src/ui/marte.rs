@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 
 use super::WindowsOpenState;
-use crate::planet::{CivilizationAge, Planet, marte};
+use crate::planet::{Planet, marte};
 use crate::screen::OccupiedScreenSpace;
 
 const ANCHO: f32 = 330.0;
@@ -25,6 +25,7 @@ pub fn marte_window(
         return;
     }
     let m = &planet.marte;
+    let espaciales = marte::asentamientos_espaciales(&planet);
     let rect = egui::Window::new("marte-window")
         .anchor(
             egui::Align2::LEFT_TOP,
@@ -89,17 +90,17 @@ pub fn marte_window(
                     t!("marte/oxigeno-progreso"; pct = coma(m.progreso_oxigeno() * 100.0, 1)),
                 );
             }
-            if m.calentando() {
-                ui.label(t!("marte/nanovarillas"));
+            if let Some(ritmo) = m.nanovarillas_actuales(espaciales) {
+                ui.label(t!("marte/nanovarillas"; ritmo = coma(ritmo, 1)));
+            } else if m.tiene(3) {
+                ui.colored_label(
+                    egui::Color32::from_rgb(230, 160, 60),
+                    t!("marte/sin-programa"),
+                );
             }
             ui.separator();
 
             ui.strong(t!("marte/logros"));
-            let espaciales: u32 = planet
-                .civs
-                .values()
-                .map(|c| c.total_settlement[CivilizationAge::EarlySpace as usize])
-                .sum();
             let siguiente = m.siguiente();
             for n in 1..=marte::LOGROS {
                 let id = format!("l{n}");
@@ -113,13 +114,6 @@ pub fn marte_window(
                 } else if siguiente == Some(n) || (n == 2 && !m.tiene(2)) {
                     ui.small(condicion(&planet, n, espaciales));
                 }
-            }
-            if m.tiene(3) && espaciales == 0 {
-                ui.separator();
-                ui.colored_label(
-                    egui::Color32::from_rgb(230, 160, 60),
-                    t!("marte/sin-programa"),
-                );
             }
             ui.separator();
             ui.small(t!("marte/fuentes"));
