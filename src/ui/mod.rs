@@ -13,6 +13,7 @@ mod misc;
 mod new_planet;
 mod preferences;
 mod reports;
+mod riesgo_antropoceno;
 mod saveload;
 mod space_buildings;
 mod stat;

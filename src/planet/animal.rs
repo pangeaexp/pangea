@@ -196,13 +196,13 @@ fn process_each_animal(
     }
 }
 
-pub fn calc_cap_by_atmo_temp(
+pub(super) fn factores_atmo_temp(
     planet: &Planet,
     p: Coords,
     attr: &AnimalAttr,
     params: &Params,
     temp_bonus: f32,
-) -> f32 {
+) -> (f32, f32) {
     let tile = &planet.map[p];
 
     let cap_temp = range_to_livability_trapezoid(
@@ -216,16 +216,27 @@ pub fn calc_cap_by_atmo_temp(
         planet.atmo.partial_pressure(GasKind::Oxygen),
     );
 
-    cap_temp * cap_oxygen
+    (cap_temp, cap_oxygen)
 }
 
-pub(super) fn calc_cap(planet: &Planet, p: Coords, attr: &AnimalAttr, params: &Params) -> f32 {
+pub fn calc_cap_by_atmo_temp(
+    planet: &Planet,
+    p: Coords,
+    attr: &AnimalAttr,
+    params: &Params,
+    temp_bonus: f32,
+) -> f32 {
+    let (temp, oxigeno) = factores_atmo_temp(planet, p, attr, params, temp_bonus);
+    temp * oxigeno
+}
+
+pub(super) fn factores_habitat(
+    planet: &Planet,
+    p: Coords,
+    attr: &AnimalAttr,
+    params: &Params,
+) -> (f32, f32) {
     let tile = &planet.map[p];
-
-    if !attr.habitat.match_biome(tile.biome) {
-        return 0.0;
-    }
-
     let cap_biomass_or_fertility = if tile.biome.is_land() {
         (tile.biomass / params.sim.animal_cap_max_biomass).clamp(0.0, 1.0)
     } else {
@@ -239,9 +250,15 @@ pub(super) fn calc_cap(planet: &Planet, p: Coords, attr: &AnimalAttr, params: &P
         1.0
     };
 
-    cap_biomass_or_fertility
-        * calc_cap_by_atmo_temp(planet, p, attr, params, 0.0)
-        * settlement_effect
+    (cap_biomass_or_fertility, settlement_effect)
+}
+
+pub(super) fn calc_cap(planet: &Planet, p: Coords, attr: &AnimalAttr, params: &Params) -> f32 {
+    if !attr.habitat.match_biome(planet.map[p].biome) {
+        return 0.0;
+    }
+    let (recursos, asentamiento) = factores_habitat(planet, p, attr, params);
+    recursos * calc_cap_by_atmo_temp(planet, p, attr, params, 0.0) * asentamiento
 }
 
 fn calc_civ_prob(planet: &Planet, attr: &AnimalAttr, params: &Params) -> f32 {
