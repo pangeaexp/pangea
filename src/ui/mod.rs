@@ -3,6 +3,8 @@ mod animals;
 mod control;
 mod debug_tools;
 mod dialogs;
+#[cfg(feature = "futurica_lab")]
+mod futurica;
 mod help;
 mod hover_tile_tooltip;
 mod indicators;
@@ -116,6 +118,13 @@ pub struct MainPanelsSystemSet;
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
+        #[cfg(feature = "futurica_lab")]
+        app.init_resource::<futurica::Estado>().add_systems(
+            Update,
+            futurica::ventana
+                .after(indicators::indicators)
+                .run_if(in_state(GameState::Running)),
+        );
         app.add_plugins(EguiPlugin)
             .init_resource::<WindowsOpenState>()
             .init_resource::<OverlayLayerKind>()
@@ -344,9 +353,18 @@ fn bevy_image_to_egui_texture(
 pub fn reset_window_open_state(
     mut wos: ResMut<WindowsOpenState>,
     mut er_switch_planet: EventReader<SwitchPlanet>,
+    #[cfg(feature = "futurica_lab")] (planet, mut sim): (
+        Res<crate::planet::Planet>,
+        ResMut<crate::planet::Sim>,
+    ),
 ) {
     if er_switch_planet.read().last().is_some() {
         wos.dialogs.clear();
+        #[cfg(feature = "futurica_lab")]
+        if planet.basics.name == crate::planet::futurica::NOMBRE {
+            wos.dialogs
+                .extend(sim.capitulos.drain(..).map(Dialog::Capitulo));
+        }
     }
 }
 

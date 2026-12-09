@@ -8,6 +8,7 @@ description = "Simulación de la Tierra en un recorrido de 750 millones de años
 
 [features]
 default = []
+futurica_lab = []
 asset_tar = ["dep:bevy_asset_tar"]
 deb = ["asset_tar"]
 

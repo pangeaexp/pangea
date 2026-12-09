@@ -8,9 +8,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::f32::consts::PI;
 
 /// Holds data for simulation
+#[cfg_attr(feature = "futurica_lab", derive(Clone))]
 pub struct Sim {
     /// Fast rng for simulation
     pub rng: SmallRng,
+    #[cfg(feature = "futurica_lab")]
+    pub semilla_futurica: Option<u64>,
     /// Before start simulation or not
     pub before_start: bool,
     /// Planet size
@@ -107,6 +110,8 @@ impl Sim {
 
         Sim {
             rng: misc::get_rng(),
+            #[cfg(feature = "futurica_lab")]
+            semilla_futurica: None,
             before_start: false,
             size,
             tile_area,
@@ -172,7 +177,7 @@ impl CoordsConverter {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct CivSum(HashMap<AnimalId, CivSumValues>);
 
 impl CivSum {
@@ -210,7 +215,7 @@ pub struct CivSumValues {
     pub n_moving: u32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AnimalEvolutionTable(
     HashMap<AnimalId, (Vec<AnimalId>, rand::distr::weighted::WeightedIndex<f32>)>,
 );

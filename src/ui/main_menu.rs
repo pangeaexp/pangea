@@ -80,6 +80,10 @@ pub fn main_menu(
                 .resizable(false)
                 .show(egui_ctxs.ctx_mut(), |ui| {
                     ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                        #[cfg(feature = "futurica_lab")]
+                        if ui.button("Ensayar dos futuros · prueba").clicked() {
+                            ew_manage_planet.send(ManagePlanet::AbrirEnsayoFuturica);
+                        }
                         resume_ui(ui, &global_data, &mut ew_manage_planet, &save_state);
                         if ui.button(t!("new")).clicked() {
                             state.mode = MainMenuMode::NewPlanet;

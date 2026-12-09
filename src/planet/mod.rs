@@ -15,6 +15,8 @@ pub mod edades;
 mod especies;
 mod event;
 mod exodus;
+#[cfg(feature = "futurica_lab")]
+pub(crate) mod futurica;
 pub mod geologia;
 mod geological_event;
 pub mod guardian;

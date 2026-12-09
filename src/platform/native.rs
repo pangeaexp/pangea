@@ -22,7 +22,11 @@ pub fn addon_directory() -> Vec<std::path::PathBuf> {
 }
 
 fn find_data_dir() -> Option<std::path::PathBuf> {
-    dirs::data_dir().map(|path| path.join(env!("CARGO_PKG_NAME")))
+    #[cfg(feature = "futurica_lab")]
+    let directorio = "pangea-futurica-lab";
+    #[cfg(not(feature = "futurica_lab"))]
+    let directorio = env!("CARGO_PKG_NAME");
+    dirs::data_dir().map(|path| path.join(directorio))
 }
 
 /// Read file under the data directory

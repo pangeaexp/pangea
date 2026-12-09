@@ -26,6 +26,10 @@ pub fn indicators(
     cursor_mode: Res<CursorMode>,
     (mut planet, textures, params, conf): (ResMut<Planet>, Res<UiTextures>, Res<Params>, Res<Conf>),
     diagnostics_store: Res<DiagnosticsStore>,
+    #[cfg(feature = "futurica_lab")] (mut ensayo, sim): (
+        ResMut<super::futurica::Estado>,
+        Res<crate::planet::Sim>,
+    ),
     se_player: SoundEffectPlayer,
     mut last_hover_tile: Local<Option<Coords>>,
     (mut seleccion, mut switch): (ResMut<SeleccionFauna>, EventReader<SwitchPlanet>),
@@ -43,6 +47,13 @@ pub fn indicators(
     if switch.read().last().is_some() {
         seleccion.soltar();
         *last_hover_tile = None;
+        #[cfg(feature = "futurica_lab")]
+        {
+            ensayo.0 = None;
+            if planet.basics.name == crate::planet::futurica::NOMBRE {
+                seleccion.fijar(crate::planet::futurica::ZORRO_OESTE);
+            }
+        }
     }
     if !hay_inspector || seleccion.fijada().is_some_and(|p| !planet.map.in_range(p)) {
         seleccion.soltar();
@@ -90,6 +101,8 @@ pub fn indicators(
                 &mut update_draw,
                 &se_player,
             );
+            #[cfg(feature = "futurica_lab")]
+            super::futurica::botones(ui, &mut ensayo, &planet, &sim, &params, p, fijada);
             abrir_corredor = super::riesgo_antropoceno::mostrar(ui, &planet, &params, p, fijada);
         })
         .unwrap()
