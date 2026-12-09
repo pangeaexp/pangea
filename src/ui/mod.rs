@@ -8,6 +8,7 @@ mod hover_tile_tooltip;
 mod indicators;
 mod main_menu;
 mod map;
+mod marte;
 mod misc;
 mod new_planet;
 mod preferences;
@@ -48,6 +49,7 @@ pub struct WindowsOpenState {
     pub space_building: bool,
     pub animals: bool,
     pub control: bool,
+    pub marte: bool,
     pub map: bool,
     pub stat: bool,
     pub reports: bool,
@@ -67,6 +69,7 @@ impl Default for WindowsOpenState {
             space_building: false,
             animals: false,
             control: false,
+            marte: false,
             map: true,
             stat: false,
             reports: true,
@@ -142,6 +145,7 @@ impl Plugin for UiPlugin {
                     space_buildings::space_buildings_window,
                     animals::animals_window,
                     control::control_window,
+                    marte::marte_window,
                     map::map_window,
                     stat::stat_window,
                     reports::reports_window,
