@@ -61,6 +61,7 @@ pub fn indicators(
                 &mut update_draw,
                 &se_player,
             );
+            super::riesgo_antropoceno::mostrar(ui, &planet, &params, p);
         })
         .unwrap()
         .response

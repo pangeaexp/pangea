@@ -29,6 +29,7 @@ mod plague;
 mod report;
 mod requirement;
 mod resources;
+pub(crate) mod riesgo_antropoceno;
 mod serde_with_types;
 mod sim;
 mod stat;
