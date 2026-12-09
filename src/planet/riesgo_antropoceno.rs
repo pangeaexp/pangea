@@ -44,7 +44,9 @@ pub(crate) fn diagnosticar(
     let bioma = attr.habitat.match_biome(tile.biome);
     let mut limites = Vec::new();
     if temp < 1.0 {
-        limites.push(if tile.temp > attr.temp.1 {
+        // En ambos extremos la aptitud cae antes de salir del rango nominal.
+        let punto_medio = (attr.temp.0 + attr.temp.1) / 2.0;
+        limites.push(if tile.temp > punto_medio {
             Factor::Calor
         } else {
             Factor::Frio
@@ -162,6 +164,32 @@ mod tests {
         assert!(diagnosticar(&planet, calor, id, &params).is_none());
         planet.cycles = geologia::CICLO_FIN_ANTROPOCENO;
         assert!(diagnosticar(&planet, calor, id, &params).is_none());
+    }
+
+    #[test]
+    fn distingue_calor_y_frio_dentro_del_rango_nominal() {
+        let (mut planet, params, id, p, _, _) = tierra_de_prueba();
+        let attr = &params.animals[&id];
+        let (min, max) = attr.temp;
+        let mitad_transicion = (max - min) / 10.0;
+
+        for (t, causa) in [
+            (max - mitad_transicion, Factor::Calor),
+            (min + mitad_transicion, Factor::Frio),
+        ] {
+            planet.map[p].temp = t;
+            let riesgo = diagnosticar(&planet, p, id, &params).unwrap();
+            assert_eq!(riesgo.limites, [causa]);
+            assert!((riesgo.aptitud - 0.75).abs() < 1e-4);
+        }
+
+        planet.map[p].temp = (min + max) / 2.0;
+        assert!(
+            diagnosticar(&planet, p, id, &params)
+                .unwrap()
+                .limites
+                .is_empty()
+        );
     }
 
     #[test]

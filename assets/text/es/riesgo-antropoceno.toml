@@ -1,8 +1,8 @@
 [riesgo-antropoceno]
 titulo = "Riesgo de la fauna"
 aptitud = "Aptitud local: {$pct} %"
-calor = "Calor por encima del rango"
-frio = "Frío por debajo del rango"
+calor = "Calor limita la aptitud"
+frio = "Frío limita la aptitud"
 oxigeno = "Oxígeno fuera del rango"
 bioma = "Bioma no apto"
 biomasa = "Poca biomasa"

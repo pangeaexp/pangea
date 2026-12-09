@@ -1,8 +1,8 @@
 [riesgo-antropoceno]
 titulo = "Wildlife risk"
 aptitud = "Local suitability: {$pct}%"
-calor = "Heat above the tolerance range"
-frio = "Cold below the tolerance range"
+calor = "Heat limits suitability"
+frio = "Cold limits suitability"
 oxigeno = "Oxygen out of range"
 bioma = "Unsuitable biome"
 biomasa = "Low biomass"

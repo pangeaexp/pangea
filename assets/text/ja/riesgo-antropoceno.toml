@@ -1,8 +1,8 @@
 [riesgo-antropoceno]
 titulo = "野生動物のリスク"
 aptitud = "この場所の適性：{$pct}%"
-calor = "適温より高い"
-frio = "適温より低い"
+calor = "暑さが適性を下げています"
+frio = "寒さが適性を下げています"
 oxigeno = "酸素が適正範囲外"
 bioma = "適さないバイオーム"
 biomasa = "バイオマスが少ない"
