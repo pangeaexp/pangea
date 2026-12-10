@@ -75,6 +75,7 @@ export function FuturicaCampana({ glue, wasm, recursos }) {
   if (globalThis.pangeaKunobi?.motor !== motor) {
     globalThis.pangeaKunobi = {
       motor,
+      sinGuardados: true,
       leer: () => null,
       escribir: () => {},
       borrar: () => {},

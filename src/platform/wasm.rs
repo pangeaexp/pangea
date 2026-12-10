@@ -4,6 +4,10 @@ use crate::{conf::Conf, saveload::SavedTime};
 
 pub const SAVE_DIRS_LIMIT: bool = true;
 
+pub fn supports_savefiles() -> bool {
+    !kunobi::without_savefiles()
+}
+
 #[cfg(feature = "asset_tar")]
 pub fn addon_directory() -> Vec<std::path::PathBuf> {
     Vec::new()
@@ -15,6 +19,7 @@ pub fn addon_directory() -> Vec<std::path::PathBuf> {
 /// JS contract, all functions synchronous:
 /// - `leer(clave) -> string | null`, `escribir(clave, valor)`, `borrar(clave)`,
 ///   `claves() -> string[]`: key-value storage (Kunobi keeps it in a LiveStore).
+/// - `sinGuardados: true` (optional): demo without saved games or save/load UI.
 /// - `urlRecursos() -> string | null`: URL of `assets.tar.gz` inside the Space.
 /// - `estado() -> 0 | 1 | 2`: 0 running, 1 paused (page hidden), 2 stop the game.
 /// - `salir()`: the player chose Exit.
@@ -43,6 +48,17 @@ mod kunobi {
         js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("pangeaKunobi"))
             .map(|v| v.is_object())
             .unwrap_or(false)
+    }
+
+    pub fn without_savefiles() -> bool {
+        js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("pangeaKunobi"))
+            .ok()
+            .filter(JsValue::is_object)
+            .and_then(|bridge| {
+                js_sys::Reflect::get(&bridge, &JsValue::from_str("sinGuardados")).ok()
+            })
+            .and_then(|flag| flag.as_bool())
+            == Some(true)
     }
 
     fn err(context: &str) -> impl FnOnce(JsValue) -> anyhow::Error + '_ {

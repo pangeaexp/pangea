@@ -445,23 +445,21 @@ fn game_menu(
     next_game_state: &mut NextState<GameState>,
     se_player: &SoundEffectPlayer,
 ) {
-    if ui.button(t!("save")).clicked() {
-        ew_manage_planet.send(ManagePlanet::Save {
-            auto: false,
-            _new_name: None,
-        });
-        ui.close_menu();
-        se_player.play("select-item");
+    if crate::platform::supports_savefiles() {
+        if ui.button(t!("save")).clicked() {
+            ew_manage_planet.send(ManagePlanet::Save {
+                auto: false,
+                _new_name: None,
+            });
+            ui.close_menu();
+            se_player.play("select-item");
+        }
+        if ui.button(format!("{}...", t!("load"))).clicked() {
+            wos.load = true;
+            ui.close_menu();
+        }
+        ui.separator();
     }
-    // if ui.button(format!("{}...", t!("save-as"))).clicked() {
-    //     wos.save = true;
-    //     ui.close_menu();
-    // }
-    if ui.button(format!("{}...", t!("load"))).clicked() {
-        wos.load = true;
-        ui.close_menu();
-    }
-    ui.separator();
     if ui.button(format!("{}...", t!("preferences"))).clicked() {
         wos.preferences = true;
         ui.close_menu();

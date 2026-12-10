@@ -100,7 +100,10 @@ pub fn main_menu(
                                 ew_manage_planet.send(ManagePlanet::AbrirMapaGuardian);
                             }
                         }
-                        resume_ui(ui, &global_data, &mut ew_manage_planet, &save_state);
+                        let supports_savefiles = crate::platform::supports_savefiles();
+                        if supports_savefiles {
+                            resume_ui(ui, &global_data, &mut ew_manage_planet, &save_state);
+                        }
                         if ui.button(t!("new")).clicked() {
                             state.mode = MainMenuMode::NewPlanet;
                             se_player.play("window-open");
@@ -108,7 +111,7 @@ pub fn main_menu(
                         if ui.button(t!(TUTORIAL_PLANET)).clicked() {
                             state.mode = MainMenuMode::Tutorial;
                         }
-                        if ui.button(t!("load")).clicked() {
+                        if supports_savefiles && ui.button(t!("load")).clicked() {
                             state.mode = MainMenuMode::Load;
                             se_player.play("window-open");
                         }
@@ -303,7 +306,7 @@ fn credit_window(ctx: &mut egui::Context, credits: &Assets<CreditsAsset>) -> boo
 }
 
 fn display_web_limit_warning(egui_ctxs: &mut EguiContexts) {
-    if !crate::platform::SAVE_DIRS_LIMIT {
+    if !crate::platform::SAVE_DIRS_LIMIT || !crate::platform::supports_savefiles() {
         return;
     }
 

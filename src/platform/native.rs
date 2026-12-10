@@ -9,6 +9,10 @@ static DATA_DIR: std::sync::LazyLock<Option<std::path::PathBuf>> =
 
 pub const SAVE_DIRS_LIMIT: bool = false;
 
+pub fn supports_savefiles() -> bool {
+    true
+}
+
 pub fn data_dir() -> Option<&'static std::path::Path> {
     DATA_DIR.as_ref().map(|path| path.as_ref())
 }

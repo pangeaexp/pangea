@@ -52,7 +52,14 @@ pub fn dialogs(
                 ui.set_max_width(420.0);
                 ui.vertical_centered(|ui| {
                     ui.heading(titulo);
-                    ui.label(crate::text::fecha_geologica(planet.cycles));
+                    if matches!(content, crate::planet::ReportContent::EventExtincionCerca { .. }) {
+                        ui.label(t!(
+                            "geologia/fecha-del-mundo";
+                            fecha = crate::text::fecha_ma_barra(planet.cycles)
+                        ));
+                    } else {
+                        ui.label(crate::text::fecha_geologica(planet.cycles));
+                    }
                 });
                 ui.separator();
                 ui.label(texto);

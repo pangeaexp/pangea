@@ -151,6 +151,10 @@ fn save_global_data_on_changed(
 }
 
 fn set_save_state(mut save_state: ResMut<SaveState>) {
+    if !crate::platform::supports_savefiles() {
+        save_state.dirs.clear();
+        return;
+    }
     let mut save_sub_dirs = match crate::platform::save_sub_dirs() {
         Ok(save_sub_dirs) => save_sub_dirs,
         Err(e) => {
@@ -333,6 +337,16 @@ fn manage_planet(
         next_game_state.set(GameState::Running);
         return;
     }
+    let supports_savefiles = crate::platform::supports_savefiles();
+    if !supports_savefiles
+        && matches!(
+            e,
+            ManagePlanet::Save { .. } | ManagePlanet::Load { .. } | ManagePlanet::Delete { .. }
+        )
+    {
+        return;
+    }
+
     let new_planet = match e {
         #[cfg(feature = "guardian_demo")]
         ManagePlanet::AbrirMapaGuardian => unreachable!(),
@@ -349,22 +363,28 @@ fn manage_planet(
                 },
             );
             let sub_dir_name = crate::saveload::check_save_dir_name_dup(&save_state, sub_dir_name);
-            save_state
-                .dirs
-                .push_front((SavedTime::now(), sub_dir_name.clone()));
-            save_state.change_current(&sub_dir_name, true);
+            if supports_savefiles {
+                save_state
+                    .dirs
+                    .push_front((SavedTime::now(), sub_dir_name.clone()));
+                save_state.change_current(&sub_dir_name, true);
+            } else {
+                save_state.change_current("", true);
+            }
 
             if planet.basics.origin == TUTORIAL_PLANET {
                 save_state.save_file_metadata.tutorial_state = Some(TutorialState::default());
                 planet.res.material = 8.0e+5; // Additional material for tutorial
             }
 
-            if let Err(e) = crate::saveload::save_to(&planet, &mut save_state, true) {
-                log::warn!("cannot save: {:?}", e);
-            }
+            if supports_savefiles {
+                if let Err(e) = crate::saveload::save_to(&planet, &mut save_state, true) {
+                    log::warn!("cannot save: {:?}", e);
+                }
 
-            global_data.latest_save_dir_file = Some((sub_dir_name, true, 1));
-            ew_global_data_changed.send_default();
+                global_data.latest_save_dir_file = Some((sub_dir_name, true, 1));
+                ew_global_data_changed.send_default();
+            }
 
             Some(planet)
         }
