@@ -36,6 +36,7 @@ pub(crate) mod riesgo_antropoceno;
 mod serde_with_types;
 mod sim;
 mod stat;
+pub mod tendencia;
 mod tile_event;
 mod war;
 mod water;
@@ -173,6 +174,9 @@ pub struct Planet {
     /// Corredores temporales del Guardián. Los guardados anteriores no tienen esta lista.
     #[serde(default)]
     pub(crate) corredores: Vec<corredores::Corredor>,
+    /// Proyecciones de tendencia guardadas en los capítulos (ver `tendencia`). También al final.
+    #[serde(default)]
+    pub proyecciones: Vec<tendencia::Proyeccion>,
 }
 
 impl Planet {
@@ -180,6 +184,7 @@ impl Planet {
         self.update(sim, params);
         self.cycles += 1;
         self.res.apply_diff();
+        let capitulos = sim.capitulos.len();
         if !sim.preparando {
             self::geologia::advance(self, sim, params);
             self::deriva::advance(self, sim, params);
@@ -203,6 +208,14 @@ impl Planet {
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
         self::edades::registrar_temperatura(self);
+        if !sim.preparando {
+            // Primera Ley de la Futúrica: en cada capítulo nuevo se guarda lo que la tendencia
+            // prevé, y al llegar su fecha se compara con lo que pasó.
+            if sim.capitulos.len() > capitulos {
+                self::tendencia::guardar(self, params);
+            }
+            self::tendencia::advance(self, params);
+        }
     }
 
     /// Update after user action without advance the cycle

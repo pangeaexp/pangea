@@ -805,9 +805,15 @@ mod tests {
         planet.carbono_humano = Default::default();
         planet.marte = Default::default();
         planet.hitos = Default::default();
+        planet.proyecciones.clear();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
+        // Antes de las proyecciones había 21 campos; el último era corredores.
+        assert_eq!(datos[..3], [0xdc, 0, 22]);
+        assert_eq!(datos.pop(), Some(0x90)); // lista vacía de proyecciones
+        datos[2] = 21;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert!(vieja.proyecciones.is_empty());
         // Antes de los corredores había 20 campos; el último era hitos.
-        assert_eq!(datos[..3], [0xdc, 0, 21]);
         assert_eq!(datos.pop(), Some(0x90)); // lista vacía de corredores
         datos[2] = 20;
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
@@ -928,6 +934,7 @@ mod tests {
                     ReportContent::EventLinajeCortado { .. }
                         | ReportContent::EventAnimalBorn { .. }
                         | ReportContent::EventSinCivilizacion { .. }
+                        | ReportContent::EventProyeccion { .. }
                 ) {
                     eprintln!("INFORME {:.2} Ma: {:?}", ma(planet.cycles), r.content);
                 }

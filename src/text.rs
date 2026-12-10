@@ -105,6 +105,28 @@ impl Report {
                     t!("marte/report-logro"; logro = t!("marte/logro", &id)),
                 )
             }
+            ReportContent::EventProyeccion {
+                magnitud,
+                ciclo_desde,
+                previsto,
+                real,
+                cumplida,
+                extincion,
+            } => {
+                let ma_desde = crate::planet::geologia::ma(*ciclo_desde);
+                let ma_hoy = crate::planet::geologia::ma(self.cycles);
+                let tiempo = texto_tiempo(ma_hoy - ma_desde);
+                let valor = |v: f32| valor_magnitud(*magnitud, v as f64);
+                let magnitud = t!("futurica/magnitud", magnitud.as_ref());
+                let texto = if *cumplida {
+                    t!("futurica/report-cumplida"; tiempo = tiempo, previsto = valor(*previsto), magnitud = magnitud, real = valor(*real))
+                } else if let Some(e) = extincion {
+                    t!("futurica/report-rota-extincion"; tiempo = tiempo, previsto = valor(*previsto), magnitud = magnitud, real = valor(*real), extincion = t!("geologia/extincion", e))
+                } else {
+                    t!("futurica/report-rota"; tiempo = tiempo, previsto = valor(*previsto), magnitud = magnitud, real = valor(*real))
+                };
+                (Notice, texto)
+            }
             ReportContent::EventEdadDetenida { edad } => {
                 (Warn, t!("geologia/edad-detenida", edad.as_ref()))
             }
@@ -296,11 +318,21 @@ fn texto_extincion_cerca(id: &str) -> String {
 }
 
 /// «2 millones de años» o «1.000 años».
-fn texto_tiempo(ma: f64) -> String {
+pub fn texto_tiempo(ma: f64) -> String {
     if ma >= 1.0 {
         t!("geologia/millones-de-anos"; n = decimal_es_corto(ma))
     } else {
         t!("geologia/anos"; n = miles_es((ma * 1e6).round() as u64))
+    }
+}
+
+/// Valor de una magnitud de la Primera Ley: «21,3 °C», «1.250 ppm», «18,5 %».
+fn valor_magnitud(m: crate::planet::tendencia::Magnitud, v: f64) -> String {
+    use crate::planet::tendencia::Magnitud;
+    match m {
+        Magnitud::Temperatura => format!("{} °C", decimal_es(v)),
+        Magnitud::Co2 => format!("{} ppm", miles_es(v.max(0.0).round() as u64)),
+        Magnitud::Oxigeno => format!("{} %", decimal_es(v)),
     }
 }
 

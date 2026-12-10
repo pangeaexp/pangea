@@ -1,0 +1,12 @@
+[futurica]
+si-nada-cambia = "Si nada cambia"
+frase = "Primera Ley: si nada cambia, dentro de {$tiempo} llegará a {$valor} ({$cambio})."
+sin-datos = "Primera Ley: aún no hay registros suficientes para prolongar la tendencia."
+report-cumplida = "Primera Ley: hace {$tiempo} la tendencia preveía {$previsto} de {$magnitud}. Hoy hay {$real}: la tendencia se cumplió."
+report-rota = "Primera Ley: hace {$tiempo} la tendencia preveía {$previsto} de {$magnitud}. Hoy hay {$real}: algo rompió la tendencia."
+report-rota-extincion = "Primera Ley: hace {$tiempo} la tendencia preveía {$previsto} de {$magnitud}. Hoy hay {$real}: la {$extincion} rompió la tendencia."
+
+[futurica.magnitud]
+temperatura = "temperatura media"
+co2 = "CO₂"
+oxigeno = "oxígeno"
