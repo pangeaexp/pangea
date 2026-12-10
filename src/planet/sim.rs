@@ -87,6 +87,9 @@ pub struct Sim {
     /// simulan hasta el ciclo siguiente: si no, el que nace en una casilla posterior del recorrido
     /// cuenta dos veces los años del ciclo y vuelve a extenderse en el mismo ciclo.
     pub nacidos: Vec<Coords>,
+    /// Pangea: algún asentamiento humano vive cerca del carbón y hay asentamientos en la Edad del
+    /// Hierro (ver `edades::carbon_al_alcance`). Se calcula al empezar cada ciclo de civilización.
+    pub carbon_al_alcance: bool,
 }
 
 impl Sim {
@@ -147,6 +150,7 @@ impl Sim {
             preparando: false,
             con_descendencia: Vec::new(),
             nacidos: Vec::new(),
+            carbon_al_alcance: false,
         }
     }
 

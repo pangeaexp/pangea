@@ -34,11 +34,14 @@ pub const CICLOS_ESTABILIDAD: usize = 20;
 pub const OSCILACION_MAXIMA: f32 = 1.5;
 /// Distancia [casillas, unos 300 km cada una] a la que un asentamiento encuentra bosques.
 const DISTANCIA_RECURSOS: i32 = 2;
-/// Distancia a la que encuentra carbón, unos 4.000 km. En la historia real la industria empezó
-/// junto al carbón (Gran Bretaña), adonde los humanos habían llegado decenas de miles de años
-/// antes; en el juego los asentamientos apenas se alejan de donde aparecen, así que el carbón
-/// cuenta si está al alcance del comercio de la Edad del Hierro (rutas marítimas y caravanas de
-/// miles de kilómetros). Sin esto, en dos de cada cinco partidas la industria no llegaba nunca.
+/// Distancia a la que un asentamiento encuentra carbón, unos 4.000 km: lo que alcanzan el comercio
+/// y las rutas de la Edad del Hierro (rutas marítimas y caravanas de miles de kilómetros).
+///
+/// La condición es de toda la civilización, no de cada asentamiento: en la historia real la
+/// industria empezó junto al carbón (Gran Bretaña), adonde los humanos habían llegado decenas de
+/// miles de años antes, y el saber del hierro llegaba por comercio a quien vivía junto a él. En
+/// el juego los primeros asentamientos del Hierro pueden nacer lejos del carbón; si la condición
+/// fuera solo suya, la industria se retrasaba milenios (1 de cada 7 partidas).
 const DISTANCIA_CARBON: i32 = 14;
 /// Años de retroceso, por año de declive, de un asentamiento que decae.
 const RETROCESO: f32 = 0.5;
@@ -99,6 +102,31 @@ fn cerca(planet: &Planet, sim: &Sim, p: Coords, d: i32, f: impl Fn(&Tile) -> boo
     false
 }
 
+fn hay_carbon(planet: &Planet, sim: &Sim, p: Coords, params: &Params) -> bool {
+    cerca(planet, sim, p, DISTANCIA_CARBON, |t| {
+        t.biome.is_land() && t.buried_carbon > params.sim.buried_carbon_energy_threshold
+    })
+}
+
+/// true si algún asentamiento humano vive cerca del carbón. Solo se mira cuando hay asentamientos
+/// en la Edad del Hierro, que son los que lo necesitan.
+pub fn carbon_al_alcance(planet: &Planet, sim: &Sim, params: &Params) -> bool {
+    let Ok(humano) = AnimalId::from(super::especies::HUMANO) else {
+        return false;
+    };
+    let humanos = || {
+        planet
+            .map
+            .iter_idx()
+            .filter_map(move |p| match &planet.map[p].structure {
+                Some(Structure::Settlement(s)) if s.id == humano => Some((p, s.age)),
+                _ => None,
+            })
+    };
+    humanos().any(|(_, edad)| edad == CivilizationAge::Iron)
+        && humanos().any(|(p, _)| hay_carbon(planet, sim, p, params))
+}
+
 pub fn se_cumple(c: Condicion, planet: &Planet, sim: &Sim, p: Coords, params: &Params) -> bool {
     match c {
         Condicion::ClimaEstable => clima_estable(planet, &planet.temperaturas_recientes),
@@ -108,9 +136,7 @@ pub fn se_cumple(c: Condicion, planet: &Planet, sim: &Sim, p: Coords, params: &P
                 Biome::BorealForest | Biome::TemperateForest | Biome::TropicalRainforest
             )
         }),
-        Condicion::Carbon => cerca(planet, sim, p, DISTANCIA_CARBON, |t| {
-            t.biome.is_land() && t.buried_carbon > params.sim.buried_carbon_energy_threshold
-        }),
+        Condicion::Carbon => sim.carbon_al_alcance || hay_carbon(planet, sim, p, params),
         Condicion::Ninguna => true,
     }
 }
@@ -237,5 +263,42 @@ mod tests {
         let total: f32 = ANOS_EDAD.iter().sum();
         assert_eq!(total, 11_657.0);
         assert!((-MA_HOLOCENO * 1e6 - total as f64 - 68.0).abs() < 50.0);
+    }
+
+    /// El carbón cuenta para la Edad del Hierro si algún asentamiento humano vive cerca, aunque
+    /// los del Hierro estén lejos.
+    #[test]
+    fn carbon_de_la_civilizacion() {
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(super::super::deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let sim = Sim::new(&planet, &params);
+        let humano = AnimalId::from(super::super::especies::HUMANO).unwrap();
+        let umbral = params.sim.buried_carbon_energy_threshold;
+        for tile in planet.map.iter_mut() {
+            tile.biome = Biome::Grassland;
+            tile.buried_carbon = 0.0;
+            tile.structure = None;
+        }
+        let asentamiento = |age| {
+            Some(Structure::Settlement(Settlement {
+                id: humano,
+                age,
+                ..Default::default()
+            }))
+        };
+        let hierro = Coords::new(0, 0);
+        let piedra = Coords::new(40, 30);
+        planet.map[hierro].structure = asentamiento(CivilizationAge::Iron);
+        planet.map[Coords::new(42, 30)].buried_carbon = umbral * 2.0;
+        assert!(!hay_carbon(&planet, &sim, hierro, &params));
+        // Nadie vive cerca del carbón
+        assert!(!carbon_al_alcance(&planet, &sim, &params));
+        // Un asentamiento de la Edad de Piedra junto al carbón: el Hierro lo alcanza por comercio
+        planet.map[piedra].structure = asentamiento(CivilizationAge::Stone);
+        assert!(carbon_al_alcance(&planet, &sim, &params));
+        // Sin asentamientos del Hierro no hace falta mirarlo
+        planet.map[hierro].structure = asentamiento(CivilizationAge::Bronze);
+        assert!(!carbon_al_alcance(&planet, &sim, &params));
     }
 }
