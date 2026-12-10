@@ -10,3 +10,22 @@ report-rota-extincion = "Primera Ley: hace {$tiempo} la tendencia preveía {$pre
 temperatura = "temperatura media"
 co2 = "CO₂"
 oxigeno = "oxígeno"
+
+[futurica.prediccion]
+titulo = "Predicción del guardián"
+tendencia = "Dentro de {$tiempo}, ¿pasará {$magnitud} de {$valor}?"
+extincion = "¿Sobrevivirá a la {$extincion} más de la mitad de las poblaciones de animales?"
+pista = "Pista: mira la línea «Si nada cambia» en Estadísticas > Historia. Lo que está ocurriendo suele continuar… hasta que algo lo rompe."
+si = "Sí"
+no = "No"
+respondida = "Tu predicción: {$respuesta}. Se resolverá en su fecha."
+marcador = "Aciertos: {$aciertos} de {$total}"
+report-tendencia = "Predicción: ¿pasaría {$magnitud} de {$valor}? Hay {$real}. Dijiste «{$respuesta}» y {$resultado}. Llevas {$aciertos} de {$total}."
+report-extincion = "Predicción: ¿sobreviviría a la {$extincion} más de la mitad de las poblaciones? Se ha perdido el {$real} %. Dijiste «{$respuesta}» y {$resultado}. Llevas {$aciertos} de {$total}."
+acierto = "has acertado"
+fallo = "has fallado"
+
+[futurica.magnitud-articulo]
+temperatura = "la temperatura media"
+co2 = "el CO₂"
+oxigeno = "el oxígeno"

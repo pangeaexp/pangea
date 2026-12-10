@@ -32,6 +32,9 @@ pub enum Achivement {
     Deforestation,
     HeavenlyFire,
     ThreeWayDeadlock,
+    // Pangea: predicciones del guardián
+    Perspicacia = 401,
+    GranPerspicacia,
 }
 
 pub static ACHIVEMENTS: std::sync::LazyLock<Vec<Achivement>> =
@@ -195,6 +198,12 @@ impl Achivement {
                     .filter(|(_, civ)| civ.total_pop > 3000000.0)
                     .count()
                     == 3
+            }
+            Achivement::Perspicacia => {
+                planet.predicciones.aciertos >= predicciones::ACIERTOS_PERSPICACIA
+            }
+            Achivement::GranPerspicacia => {
+                planet.predicciones.aciertos >= predicciones::ACIERTOS_GRAN_PERSPICACIA
             }
             _ => false,
         }

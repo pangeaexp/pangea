@@ -403,6 +403,7 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
         }
         if cycles == ciclo {
             let perdidos = extinguir(planet, sim, params, e);
+            predicciones::resolver_extincion(planet, e.id, perdidos);
             let content = ReportContent::EventExtincion {
                 id: e.id.into(),
                 perdidos,
@@ -806,9 +807,17 @@ mod tests {
         planet.marte = Default::default();
         planet.hitos = Default::default();
         planet.proyecciones.clear();
+        planet.predicciones = Default::default();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
+        // Antes de las predicciones había 22 campos; el último era proyecciones.
+        assert_eq!(datos[..3], [0xdc, 0, 23]);
+        let cola = rmp_serde::to_vec(&predicciones::Predicciones::default()).unwrap();
+        assert!(datos.ends_with(&cola));
+        datos.truncate(datos.len() - cola.len());
+        datos[2] = 22;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert_eq!(vieja.predicciones, predicciones::Predicciones::default());
         // Antes de las proyecciones había 21 campos; el último era corredores.
-        assert_eq!(datos[..3], [0xdc, 0, 22]);
         assert_eq!(datos.pop(), Some(0x90)); // lista vacía de proyecciones
         datos[2] = 21;
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
