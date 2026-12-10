@@ -905,6 +905,67 @@ mod tests {
             let avisadas_antes = planet.hitos.avisadas;
             planet.advance(&mut sim, &params);
             sim.capitulos.clear();
+            for r in planet.reports.iter().filter(|r| r.cycles == planet.cycles) {
+                if matches!(
+                    r.content,
+                    ReportContent::EventLinajeCortado { .. }
+                        | ReportContent::EventAnimalBorn { .. }
+                        | ReportContent::EventSinCivilizacion { .. }
+                ) {
+                    eprintln!("INFORME {:.2} Ma: {:?}", ma(planet.cycles), r.content);
+                }
+            }
+            let edad_ahora = planet.civs.get(&humano).map(|c| c.most_advanced_age);
+            if planet.hitos.avisadas != avisadas_antes
+                || (edad_ahora == Some(CivilizationAge::Iron) && edad_humana != edad_ahora)
+            {
+                let umbral = params.sim.buried_carbon_energy_threshold;
+                let carbon: Vec<Coords> = planet
+                    .map
+                    .iter_idx()
+                    .filter(|&p| {
+                        planet.map[p].biome.is_land() && planet.map[p].buried_carbon > umbral
+                    })
+                    .collect();
+                let asent: Vec<(Coords, CivilizationAge)> = planet
+                    .map
+                    .iter_idx()
+                    .filter_map(|p| match &planet.map[p].structure {
+                        Some(Structure::Settlement(s)) if s.id == humano => Some((p, s.age)),
+                        _ => None,
+                    })
+                    .collect();
+                let (w, _) = planet.map.size();
+                let dist = |a: Coords, b: Coords| {
+                    let dx = (a.0 - b.0).abs();
+                    dx.min(w as i32 - dx).max((a.1 - b.1).abs())
+                };
+                let maxedad = asent.iter().map(|a| a.1).max();
+                let min_todos = asent
+                    .iter()
+                    .flat_map(|a| carbon.iter().map(move |c| dist(a.0, *c)))
+                    .min();
+                let min_avanz = asent
+                    .iter()
+                    .filter(|a| Some(a.1) == maxedad)
+                    .flat_map(|a| carbon.iter().map(move |c| dist(a.0, *c)))
+                    .min();
+                eprintln!(
+                    "DIAG carbón: {} casillas, asent {} ({:?} más avanzada: {}), dist mín todos {:?}, avanzados {:?}, enterrado máx {:.0}",
+                    carbon.len(),
+                    asent.len(),
+                    maxedad,
+                    asent.iter().filter(|a| Some(a.1) == maxedad).count(),
+                    min_todos,
+                    min_avanz,
+                    planet
+                        .map
+                        .iter()
+                        .filter(|t| t.biome.is_land())
+                        .map(|t| t.buried_carbon)
+                        .fold(0.0, f32::max),
+                );
+            }
             if planet.hitos.avisadas != avisadas_antes {
                 eprintln!(
                     "AVISO EDAD DETENIDA {:06b} en {} ({:.0} años)",

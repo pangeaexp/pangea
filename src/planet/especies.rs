@@ -233,6 +233,36 @@ const CASILLAS_APARICION: usize = 6;
 const MAX_POBLACIONES_OCULTAS: u32 = 100;
 /// Distancia (en casillas) al antepasado a la que aparece una especie que desciende de él.
 const DISTANCIA_ANTEPASADO: i32 = 2;
+/// Capacidad mínima de una casilla para que aparezca allí una especie nueva.
+const CAPACIDAD_APARICION: f32 = 0.3;
+
+/// true si la especie es un antepasado de los humanos en el juego (o los humanos mismos). Su
+/// línea no se corta: el juego trata de la vida que lleva hasta la civilización, y una partida
+/// sin humanos se queda sin Antropoceno ni Marte. Las extinciones la golpean igual, pero siempre
+/// sobrevive alguna población, como pasó en la historia real.
+pub fn linea_humana(id: &str) -> bool {
+    let mut actual = Some(HUMANO);
+    while let Some(a) = actual {
+        if a == id {
+            return true;
+        }
+        actual = especie(a).and_then(|e| e.antepasado);
+    }
+    false
+}
+
+/// Poblaciones que quedan a un linaje tras perder cada una con probabilidad `perdida`. La línea
+/// humana conserva al menos una.
+fn supervivientes(id: AnimalId, antes: u32, perdida: f32, sim: &mut Sim) -> u32 {
+    let quedan = (0..antes)
+        .filter(|_| !sim.rng.random_bool(perdida.clamp(0.0, 1.0) as f64))
+        .count() as u32;
+    if linea_humana(id.as_str()) {
+        quedan.max(1)
+    } else {
+        quedan
+    }
+}
 
 pub fn especie(id: &str) -> Option<&'static Especie> {
     ESPECIES.iter().find(|e| e.id == id)
@@ -286,9 +316,7 @@ pub fn golpe_a_linajes_ocultos(planet: &mut Planet, sim: &mut Sim, perdida: f32)
     let mut cortados = Vec::new();
     for l in planet.linajes_ocultos.iter_mut() {
         let antes = l.poblaciones;
-        l.poblaciones = (0..antes)
-            .filter(|_| !sim.rng.random_bool(perdida.clamp(0.0, 1.0) as f64))
-            .count() as u32;
+        l.poblaciones = supervivientes(l.id, antes, perdida, sim);
         if antes > 0 && l.poblaciones == 0 {
             cortados.push(l.id);
         }
@@ -324,9 +352,7 @@ pub fn rescatar_linajes(planet: &mut Planet, sim: &mut Sim, antes: &[AnimalId], 
         }
         // Ya decidido aquí: que no lo vuelva a rescatar `advance` en este ciclo.
         sim.con_descendencia.retain(|&x| x != id);
-        let poblaciones = (0..MAX_POBLACIONES_OCULTAS)
-            .filter(|_| !sim.rng.random_bool(perdida.clamp(0.0, 1.0) as f64))
-            .count() as u32;
+        let poblaciones = supervivientes(id, MAX_POBLACIONES_OCULTAS, perdida, sim);
         if poblaciones > 0 {
             planet.linajes_ocultos.push(LinajeOculto { id, poblaciones });
             planet.reports.append(
@@ -516,8 +542,14 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             .filter(|&p| planet.map[p].animal[size].is_none())
             .filter(|&p| cerca.as_ref().is_none_or(|c| c[p]))
             .map(|p| (p, super::animal::calc_cap(planet, p, attr, params)))
-            .filter(|(_, cap)| *cap >= 0.3)
+            .filter(|(_, cap)| *cap >= CAPACIDAD_APARICION)
             .collect();
+        if candidatas.is_empty() && linea_humana(e.id) {
+            // La línea humana no espera a un buen sitio: si una extinción o el clima han dejado
+            // el mundo difícil durante su ventana, aparece donde mejor pueda vivir, aunque esté
+            // lejos de su antepasado.
+            candidatas = mejores_casillas(planet, params, attr);
+        }
         if candidatas.is_empty() {
             continue;
         }
@@ -539,6 +571,21 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             puestas += 1;
         }
     }
+}
+
+/// Casillas libres donde la especie puede vivir algo, las mejores primero.
+fn mejores_casillas(planet: &Planet, params: &Params, attr: &AnimalAttr) -> Vec<(Coords, f32)> {
+    let size = attr.size as usize;
+    let mut todas: Vec<(Coords, f32)> = planet
+        .map
+        .iter_idx()
+        .filter(|&p| planet.map[p].animal[size].is_none())
+        .map(|p| (p, super::animal::calc_cap(planet, p, attr, params)))
+        .filter(|(_, cap)| *cap > 0.0)
+        .collect();
+    todas.sort_by(|a, b| b.1.total_cmp(&a.1));
+    todas.truncate(CASILLAS_APARICION);
+    todas
 }
 
 #[cfg(test)]
@@ -681,8 +728,36 @@ mod tests {
         assert_eq!(asentamientos, 1);
     }
 
+    /// Antepasados de los humanos en el juego.
+    #[test]
+    fn linea_de_los_humanos() {
+        for id in [
+            "humano",
+            "homo-erectus",
+            "australopithecus",
+            "simio",
+            "antropoide",
+            "primate",
+            "morganucodon",
+            "dimetrodon",
+            "ichthyostega",
+        ] {
+            assert!(linea_humana(id), "{id}");
+        }
+        for id in [
+            "rat",
+            "elephant",
+            "lizard",
+            "allosaurus",
+            "shark",
+            "jellyfish",
+        ] {
+            assert!(!linea_humana(id), "{id}");
+        }
+    }
+
     /// Un linaje sin especie visible sigue vivo hasta que aparecen sus descendientes, y una
-    /// extinción puede cortarlo.
+    /// extinción puede cortarlo, salvo la línea humana.
     #[test]
     fn linajes_ocultos() {
         let params = crate::assets::params_de_prueba();
@@ -720,8 +795,10 @@ mod tests {
         for tile in borrada.map.iter_mut() {
             tile.animal[size] = None;
         }
+        // Una pérdida total no corta la línea humana: le queda una población.
         rescatar_linajes(&mut borrada, &mut sim, &antes, 1.0);
-        assert!(!linaje_vivo(&borrada, morganucodon));
+        assert!(linaje_vivo(&borrada, morganucodon));
+        assert_eq!(borrada.linajes_ocultos.last().unwrap().poblaciones, 1);
 
         planet.cycles = geologia::ciclo_de(-180.0) - 1;
         planet.cycles += 1;
@@ -738,15 +815,24 @@ mod tests {
         golpe_a_linajes_ocultos(&mut copia, &mut sim, 0.0);
         assert!(linaje_vivo(&copia, morganucodon));
         golpe_a_linajes_ocultos(&mut copia, &mut sim, 1.0);
-        assert!(!linaje_vivo(&copia, morganucodon));
+        assert!(linaje_vivo(&copia, morganucodon));
+        // Un linaje que no lleva a los humanos sí se corta.
+        let allosaurus = AnimalId::from("allosaurus").unwrap();
+        copia.linajes_ocultos.push(LinajeOculto {
+            id: allosaurus,
+            poblaciones: MAX_POBLACIONES_OCULTAS,
+        });
+        golpe_a_linajes_ocultos(&mut copia, &mut sim, 1.0);
+        assert!(!linaje_vivo(&copia, allosaurus));
 
-        // Con el linaje vivo, los primates pueden aparecer en su época (si hay sitio para ellos).
+        // Con el linaje vivo, los primates aparecen en su época si pueden vivir en alguna
+        // casilla, aunque ninguna sea buena: son la línea humana.
         planet.cycles = geologia::ciclo_de(-66.0);
         let mut aparece = false;
         for p in planet.map.iter_idx() {
             if planet.map[p].biome.is_land()
                 && super::super::animal::calc_cap(&planet, p, &params.animals[&primate], &params)
-                    >= 0.3
+                    > 0.0
             {
                 aparece = true;
             }

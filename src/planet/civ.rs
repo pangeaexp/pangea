@@ -21,6 +21,7 @@ pub fn sim_civs(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     let exodus_civ_id = planet.events.in_exodus_civ();
     let tierra = super::guardian::activo(planet);
     sim.nacidos.clear();
+    sim.carbon_al_alcance = tierra && super::edades::carbon_al_alcance(planet, sim, params);
 
     for p in planet.map.iter_idx() {
         let Some(Structure::Settlement(mut settlement)) = planet.map[p].structure else {
