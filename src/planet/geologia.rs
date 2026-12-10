@@ -900,10 +900,27 @@ mod tests {
         let mut vistas: std::collections::BTreeMap<String, (f64, f64)> = Default::default();
         let humano = AnimalId::from(super::super::especies::HUMANO).unwrap();
         let mut edad_humana: Option<CivilizationAge> = None;
+        // Tiempo de simulación por ciclo [ms]: total, máximo y ciclos, por tramos
+        let mut tiempos = [(0.0f64, 0.0f64, 0u32); 4];
         while planet.cycles < hasta {
             let logros_antes = planet.marte.logros;
             let avisadas_antes = planet.hitos.avisadas;
+            let t_ciclo = std::time::Instant::now();
             planet.advance(&mut sim, &params);
+            let ms = t_ciclo.elapsed().as_secs_f64() * 1e3;
+            let m_ahora = ma(planet.cycles);
+            let tramo = if m_ahora < -2.6 {
+                0
+            } else if m_ahora < -0.0117 {
+                1
+            } else if m_ahora < 0.0 {
+                2
+            } else {
+                3
+            };
+            tiempos[tramo].0 += ms;
+            tiempos[tramo].1 = tiempos[tramo].1.max(ms);
+            tiempos[tramo].2 += 1;
             sim.capitulos.clear();
             for r in planet.reports.iter().filter(|r| r.cycles == planet.cycles) {
                 if matches!(
@@ -1105,6 +1122,21 @@ mod tests {
             eprintln!("especie {id}\tvista {desde:.2} .. {hasta:.2} Ma\treal {real}");
         }
         eprintln!("linajes ocultos {:?}", planet.linajes_ocultos);
+        for (nombre, (total, max, n)) in [
+            "antes del Cuaternario",
+            "Pleistoceno",
+            "Holoceno",
+            "Antropoceno",
+        ]
+        .iter()
+        .zip(tiempos)
+        {
+            eprintln!(
+                "TIEMPO {nombre}: {:.2} ms/ciclo de media, {:.1} ms como mucho ({n} ciclos)",
+                total / n.max(1) as f64,
+                max
+            );
+        }
         eprintln!("{:?}", t0.elapsed());
     }
 }

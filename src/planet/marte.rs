@@ -63,6 +63,13 @@ const ANOS_VIDA_ARRAIGA: f32 = 50.0;
 /// Estimación del juego: Ansari y otros calculan el material, no el tiempo de construir la
 /// industria en Marte.
 const ANOS_FABRICAS: f32 = 100.0;
+/// Años en que las fábricas de la base se paran del todo sin programa (sin repuestos ni
+/// tripulación). Estimación del juego.
+const ANOS_DETERIORO: f32 = 50.0;
+/// Años que promedia la población para el logro 2: una plaga o un mal año no reinician la cuenta.
+const ANOS_MEDIA_POB: f64 = 20.0;
+/// Bajada de la población respecto a su media con la que se reinicia la cuenta del logro 2.
+const BAJADA_POB: f32 = 0.03;
 /// Crecimiento de la vida pionera por año, con agua líquida.
 const CRECE_VIDA: f64 = 0.05;
 /// Retroceso de la vida por año sin agua líquida.
@@ -102,7 +109,8 @@ pub struct Marte {
     pub anos_vida: f64,
     /// Producción de nanovarillas de la base, de 0 a 1 (1 = 30 litros por segundo).
     pub produccion: f32,
-    /// Población humana del ciclo anterior, para saber si le sobra gente.
+    /// Población humana media de los últimos años (unos 20), para saber si le sobra gente.
+    /// (Se llamaba así cuando guardaba solo la del ciclo anterior; el nombre sigue por el guardado.)
     pub pob_anterior: f32,
 }
 
@@ -129,7 +137,7 @@ impl Default for Marte {
 impl Marte {
     /// ¿Se ha cumplido el logro n (de 1 a 6)?
     pub fn tiene(&self, n: u8) -> bool {
-        n >= 1 && n <= LOGROS && self.logros & (1 << (n - 1)) != 0
+        (1..=LOGROS).contains(&n) && self.logros & (1 << (n - 1)) != 0
     }
 
     /// Temperatura media [°C].
@@ -157,6 +165,14 @@ impl Marte {
     /// Siguiente logro por cumplir, si queda alguno.
     pub fn siguiente(&self) -> Option<u8> {
         (1..=LOGROS).find(|&n| !self.tiene(n))
+    }
+}
+
+/// Partidas de la fase 6, guardadas sin `produccion`: las fábricas ya daban el calor que tiene
+/// Marte. Se llama al cargar una partida.
+pub fn migrar(m: &mut Marte) {
+    if m.produccion == 0.0 && m.calor > 0.0 && m.tiene(3) {
+        m.produccion = (m.calor / CALOR_NANO).min(1.0);
     }
 }
 
@@ -193,9 +209,15 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
         nuevos.push(1);
     }
 
-    // 2. Industria en la Luna y en órbita: le sobra gente si la población no baja
-    let sobra_gente = pob >= m.pob_anterior * 0.99;
-    m.pob_anterior = pob;
+    // 2. Industria en la Luna y en órbita: le sobra gente si la población no baja. Se compara con
+    // la media de unos 20 años, para que un bache de un ciclo no reinicie la cuenta.
+    let media = if m.pob_anterior > 0.0 {
+        m.pob_anterior
+    } else {
+        pob
+    };
+    let sobra_gente = pob >= media * (1.0 - BAJADA_POB);
+    m.pob_anterior = media + (pob - media) * (1.0 - (-anos / ANOS_MEDIA_POB).exp()) as f32;
     if espaciales >= ASENTAMIENTOS_ESPACIO && sobra_gente {
         m.anos_espacio += anos as f32;
     } else if !m.tiene(2) {
@@ -220,12 +242,11 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
     // 4. Calentar Marte: las fábricas de la base crecen y reponen las nanovarillas mientras
     // siga el programa
     let base = m.tiene(3) || nuevos.contains(&3);
-    // Partidas de la fase 6, sin el campo: las fábricas ya daban el calor que tiene Marte
-    if m.produccion == 0.0 && m.calor > 0.0 {
-        m.produccion = (m.calor / CALOR_NANO).min(1.0);
-    }
     if base && programa {
         m.produccion = (m.produccion + anos as f32 / ANOS_FABRICAS).min(1.0);
+    } else {
+        // Sin programa las fábricas se paran poco a poco: al volver hay que reponerlas.
+        m.produccion = (m.produccion - anos as f32 / ANOS_DETERIORO).max(0.0);
     }
     let objetivo = if base && programa {
         CALOR_NANO * m.produccion
@@ -351,7 +372,8 @@ mod tests {
         // no anuncia producción y el planeta pierde calor.
         advance(&mut planet, &mut sim);
         assert!(planet.marte.calor < 15.0);
-        assert_eq!(planet.marte.produccion, 0.5);
+        // Sin programa, las fábricas se deterioran.
+        assert!(planet.marte.produccion < 0.5);
         assert_eq!(
             planet
                 .marte
@@ -363,7 +385,7 @@ mod tests {
         let mut civ = Civilization::default();
         civ.total_settlement[edad_espacial] = 3;
         planet.civs.insert(humano, civ);
-        for _ in 0..10 {
+        for _ in 0..20 {
             planet.cycles += 1;
             advance(&mut planet, &mut sim);
         }
@@ -385,6 +407,53 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn migra_la_produccion_de_la_fase_6() {
+        let mut m = Marte {
+            logros: 0b111,
+            calor: CALOR_NANO / 2.0,
+            ..Default::default()
+        };
+        migrar(&mut m);
+        assert_eq!(m.produccion, 0.5);
+        // Una partida nueva sin base no tiene fábricas.
+        let mut m = Marte {
+            calor: 1.0,
+            ..Default::default()
+        };
+        migrar(&mut m);
+        assert_eq!(m.produccion, 0.0);
+    }
+
+    /// Un bache pequeño de población no reinicia la cuenta del logro 2; una caída sí.
+    #[test]
+    fn logro_2_con_la_poblacion_media() {
+        let params = crate::assets::params_de_prueba();
+        let start = start_planet_to_start_params(deriva::PLANETA_TIERRA, &params);
+        let mut planet = Planet::new(&start, &params);
+        let mut sim = Sim::new(&planet, &params);
+        // En el siglo final, con ciclos de 5 años: el logro pide 50
+        planet.cycles = geologia::CICLO_PRESENTE - 20;
+        let humano = AnimalId::from(super::super::especies::HUMANO).unwrap();
+        let mut civ = Civilization::default();
+        civ.total_settlement[CivilizationAge::EarlySpace as usize] = 3;
+        civ.total_pop = 1000.0;
+        planet.civs.insert(humano, civ);
+        let mut paso = |planet: &mut Planet, pob: f32| {
+            planet.civs.get_mut(&humano).unwrap().total_pop = pob;
+            planet.cycles += 1;
+            advance(planet, &mut sim);
+            planet.marte.anos_espacio
+        };
+        assert!(paso(&mut planet, 1000.0) > 0.0);
+        let antes = paso(&mut planet, 1000.0);
+        // Un 2 % menos en un ciclo: la cuenta sigue
+        assert!(paso(&mut planet, 980.0) > antes);
+        // Un 10 % menos: se reinicia
+        assert_eq!(paso(&mut planet, 900.0), 0.0);
+        assert!(!planet.marte.tiene(2));
     }
 
     #[test]
