@@ -194,6 +194,15 @@ pub enum ReportContent {
     EventEdadDetenida {
         edad: CivilizationAge,
     },
+    // Pangea: Primera Ley de la Futúrica, una proyección llega a su fecha. También al final.
+    EventProyeccion {
+        magnitud: super::tendencia::Magnitud,
+        ciclo_desde: u64,
+        previsto: f32,
+        real: f32,
+        cumplida: bool,
+        extincion: Option<String>,
+    },
 }
 
 impl ReportContent {

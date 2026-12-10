@@ -412,6 +412,50 @@ fn history_stat(
         (!puntos.is_empty()).then(|| puntos.into())
     })();
 
+    // Primera Ley de la Futúrica: en La Tierra, la curva sigue con la tendencia de los últimos
+    // registros, tan lejos hacia delante como la ventana mira hacia atrás.
+    let paso = params.history.interval_cycles;
+    let tendencia = (tierra && n_registros > 0)
+        .then(|| {
+            let mut puntos: Vec<(f64, f64)> = (0..n_registros.min(tendencia::VENTANA))
+                .filter_map(|i| {
+                    let ciclo = ultimo.checked_sub(i as u64 * paso)?;
+                    Some((geologia::ma(ciclo), item.record_to_value(history.get(i))))
+                })
+                .collect();
+            puntos.reverse();
+            tendencia::Tendencia::ajustar(&puntos, item.escala())
+        })
+        .flatten();
+    let n_futuro = if tierra { tendencia::VENTANA } else { 0 };
+    // La proyección abarca tanto tiempo como los puntos ajustados, así que ocupa el mismo ancho
+    // que ellos en la gráfica: una tendencia recta se ve con la misma pendiente a los dos lados.
+    let ancho_futuro = (n_registros.min(tendencia::VENTANA).saturating_sub(1) as u64 * paso) as f64;
+    let proyeccion: Option<(plot::PlotPoints, f64)> = tendencia.map(|t| {
+        let mut ultimo_valor = t.valor_actual;
+        let horizonte = t.horizonte();
+        let puntos: Vec<[f64; 2]> = (0..=n_futuro)
+            .map(|k| {
+                let ma = t.ma_actual + (horizonte - t.ma_actual) * k as f64 / n_futuro as f64;
+                let mut v = t.proyectar(ma);
+                if item.no_negativo() {
+                    v = v.max(0.0);
+                }
+                min = min.min(v);
+                max = max.max(v);
+                ultimo_valor = v;
+                [x_fin + ancho_futuro * k as f64 / n_futuro as f64, v]
+            })
+            .collect();
+        (puntos.into(), ultimo_valor)
+    });
+    let x_fin_grafica = x_fin
+        + if proyeccion.is_some() {
+            ancho_futuro
+        } else {
+            0.0
+        };
+
     let item_copy = *item;
     let label_formatter = move |_s: &str, value: &plot::PlotPoint| item_copy.format_value(value.y);
     let x_axis_formatter = move |_, _range: &RangeInclusive<f64>| "".to_string();
@@ -424,6 +468,8 @@ fn history_stat(
     };
     let bound_margin = (max - min) * 0.08 + min_bound_margin;
 
+    let resumen = proyeccion.as_ref().map(|(_, v)| *v);
+    let proyeccion_dibujo = proyeccion;
     plot::Plot::new("history")
         .allow_drag(false)
         .allow_zoom(false)
@@ -438,9 +484,17 @@ fn history_stat(
         .show(ui, |plot_ui| {
             plot_ui.set_plot_bounds(plot::PlotBounds::from_min_max(
                 [x_inicio, min - bound_margin],
-                [x_fin, max + bound_margin],
+                [x_fin_grafica, max + bound_margin],
             ));
             plot_ui.line(line);
+            if let Some((puntos, _)) = proyeccion_dibujo {
+                plot_ui.line(
+                    plot::Line::new(puntos)
+                        .name(t!("futurica/si-nada-cambia"))
+                        .color(egui::Color32::from_rgb(120, 190, 240))
+                        .style(plot::LineStyle::dashed_dense()),
+                );
+            }
             if let Some(real) = real {
                 plot_ui.line(
                     plot::Line::new(real)
@@ -450,6 +504,26 @@ fn history_stat(
                 );
             }
         });
+
+    // La frase de la Primera Ley, bajo la gráfica
+    if tierra && n_registros > 0 {
+        match (tendencia, resumen) {
+            (Some(t), Some(futuro)) => {
+                let tiempo = crate::text::texto_tiempo(t.horizonte() - t.ma_actual);
+                let cambio = futuro - t.valor_actual;
+                let signo = if cambio >= 0.0 { "+" } else { "−" };
+                ui.label(t!(
+                    "futurica/frase";
+                    tiempo = tiempo,
+                    valor = item.format_value(futuro),
+                    cambio = format!("{signo}{}", item.format_value(cambio.abs()))
+                ));
+            }
+            _ => {
+                ui.label(t!("futurica/sin-datos"));
+            }
+        }
+    }
 
     // En La Tierra, el tramo de tiempo que abarca la gráfica
     if tierra && n_registros > 0 {
@@ -511,6 +585,22 @@ impl GraphItem {
             Self::AverageAirTemperature => Some(r.temp),
             _ => None,
         }
+    }
+
+    /// Cómo se prolonga la tendencia: el CO₂ cambia en proporción; el resto, en línea recta.
+    fn escala(&self) -> tendencia::Escala {
+        match self {
+            Self::CarbonDioxide => tendencia::Escala::Logaritmica,
+            _ => tendencia::Escala::Lineal,
+        }
+    }
+
+    /// Cantidades que no pueden bajar de cero (las temperaturas en °C sí).
+    fn no_negativo(&self) -> bool {
+        !matches!(
+            self,
+            Self::AverageAirTemperature | Self::AverageSeaTemperature
+        )
     }
 
     fn format_value(&self, value: f64) -> String {
