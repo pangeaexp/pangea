@@ -48,8 +48,12 @@ pub fn dialogs(
         }
         Dialog::Capitulo(content) => {
             let (titulo, texto) = crate::text::capitulo(content);
-            egui::Modal::new("capitulo-geologico".into()).show(egui_ctxs.ctx_mut(), |ui| {
-                ui.set_max_width(420.0);
+            let ctx = egui_ctxs.ctx_mut();
+            let pantalla = ctx.screen_rect();
+            let ancho = (pantalla.width() - 34.0).clamp(100.0, 420.0);
+            let alto_texto = (pantalla.height() - 112.0).max(64.0);
+            egui::Modal::new("capitulo-geologico".into()).show(ctx, |ui| {
+                ui.set_width(ancho);
                 ui.vertical_centered(|ui| {
                     ui.heading(titulo);
                     if matches!(content, crate::planet::ReportContent::EventExtincionCerca { .. }) {
@@ -62,54 +66,59 @@ pub fn dialogs(
                     }
                 });
                 ui.separator();
-                ui.label(texto);
-                #[cfg(feature = "futurica_lab")]
-                if matches!(content, crate::planet::ReportContent::EventExtincionCerca { id } if id.as_str() == "sexta") {
-                    ui.label("En esta pausa, fija una población en el mapa y elige «Ensayar dos futuros».");
-                }
-                // Predicción del guardián: la pregunta de este capítulo, si sigue abierta, o la
-                // respuesta que se acaba de dar.
-                let abierta = planet.predicciones.abierta.clone();
-                let ultima = planet.predicciones.pendientes.last().cloned();
-                let prediccion = abierta.clone().or_else(|| {
-                    ultima.filter(|p| p.ciclo_desde == planet.cycles)
-                });
-                if let Some(p) = prediccion {
-                    ui.separator();
-                    ui.strong(t!("futurica/prediccion/titulo"));
-                    ui.label(crate::text::pregunta_prediccion(&p));
-                    if abierta.is_some() {
-                        if matches!(
-                            p.pregunta,
-                            crate::planet::predicciones::Pregunta::Tendencia { .. }
-                        ) {
-                            ui.small(t!("futurica/prediccion/pista"));
+                egui::ScrollArea::vertical()
+                    .max_height(alto_texto)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.label(texto);
+                        #[cfg(feature = "futurica_lab")]
+                        if matches!(content, crate::planet::ReportContent::EventExtincionCerca { id } if id.as_str() == "sexta") {
+                            ui.label("En esta pausa, fija una población en el mapa y elige «Ensayar dos futuros».");
                         }
-                        ui.horizontal(|ui| {
-                            if ui.button(t!("futurica/prediccion/si")).clicked() {
-                                planet.predicciones.responder(true);
-                                se_player.play("select-item");
-                            }
-                            if ui.button(t!("futurica/prediccion/no")).clicked() {
-                                planet.predicciones.responder(false);
-                                se_player.play("select-item");
-                            }
+                        // Predicción del guardián: la pregunta de este capítulo, si sigue abierta, o la
+                        // respuesta que se acaba de dar.
+                        let abierta = planet.predicciones.abierta.clone();
+                        let ultima = planet.predicciones.pendientes.last().cloned();
+                        let prediccion = abierta.clone().or_else(|| {
+                            ultima.filter(|p| p.ciclo_desde == planet.cycles)
                         });
-                    } else if let Some(r) = p.respuesta {
-                        ui.label(t!(
-                            "futurica/prediccion/respondida";
-                            respuesta = crate::text::respuesta_prediccion(r)
-                        ));
-                    }
-                    let pr = &planet.predicciones;
-                    if pr.total() > 0 {
-                        ui.small(t!(
-                            "futurica/prediccion/marcador";
-                            aciertos = pr.aciertos,
-                            total = pr.total()
-                        ));
-                    }
-                }
+                        if let Some(p) = prediccion {
+                            ui.separator();
+                            ui.strong(t!("futurica/prediccion/titulo"));
+                            ui.label(crate::text::pregunta_prediccion(&p));
+                            if abierta.is_some() {
+                                if matches!(
+                                    p.pregunta,
+                                    crate::planet::predicciones::Pregunta::Tendencia { .. }
+                                ) {
+                                    ui.small(t!("futurica/prediccion/pista"));
+                                }
+                                ui.horizontal(|ui| {
+                                    if ui.button(t!("futurica/prediccion/si")).clicked() {
+                                        planet.predicciones.responder(true);
+                                        se_player.play("select-item");
+                                    }
+                                    if ui.button(t!("futurica/prediccion/no")).clicked() {
+                                        planet.predicciones.responder(false);
+                                        se_player.play("select-item");
+                                    }
+                                });
+                            } else if let Some(r) = p.respuesta {
+                                ui.label(t!(
+                                    "futurica/prediccion/respondida";
+                                    respuesta = crate::text::respuesta_prediccion(r)
+                                ));
+                            }
+                            let pr = &planet.predicciones;
+                            if pr.total() > 0 {
+                                ui.small(t!(
+                                    "futurica/prediccion/marcador";
+                                    aciertos = pr.aciertos,
+                                    total = pr.total()
+                                ));
+                            }
+                        }
+                    });
                 ui.separator();
                 ui.vertical_centered(|ui| {
                     if ui.button(t!("geologia/continuar")).clicked() {

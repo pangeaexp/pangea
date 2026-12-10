@@ -22,7 +22,10 @@ Ambas demostraciones se limitan a la característica opcional `guardian_demo`.
   Cargar. La campaña conserva sus controles. El ejecutable nativo de la
   demostración usa otro directorio de datos.
 - La combinación con `futurica_lab` permite entrar también al ensayo desde
-  el mismo menú. Esta rama no cambia la navegación del espacio publicado
+  el mismo menú. En una vista estrecha el ensayo empieza con el minimapa
+  plegado para dejar a la vista su acceso. El aviso ajusta el ancho y hace
+  desplazable el texto sin esconder «Continuar».
+  Esta rama no cambia la navegación del espacio publicado
   ni da por resuelta la transición desde otra página o espacio de Kunobi.
 
 ```sh
