@@ -660,6 +660,17 @@ mod tests {
     }
 
     #[test]
+    fn fecha_del_aviso_no_es_el_tiempo_que_falta() {
+        let sexta = extincion("sexta").unwrap();
+        let impacto = ciclo_de(sexta.ma);
+        let aviso = impacto - CICLOS_AVISO_EXTINCION;
+
+        assert_eq!((ma(aviso) * 1e6).round() as u64, 8_000);
+        assert_eq!((ma(impacto) * 1e6).round() as u64, 9_000);
+        assert_eq!((ma_aviso(sexta) * 1e6).round() as u64, 1_000);
+    }
+
+    #[test]
     fn extinciones_en_su_periodo() {
         for e in EXTINCIONES.iter().filter(|e| e.ma < 0.0) {
             assert!(ciclo_de(e.ma) > CICLOS_AVISO_EXTINCION);

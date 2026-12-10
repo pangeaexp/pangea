@@ -1,5 +1,6 @@
 [geologia]
 fecha = "Fecha"
+fecha-del-mundo = "Fecha del mundo: {$fecha}"
 hace-ma = "Hace {$ma} millones de años"
 dentro-de-ma = "Dentro de {$ma} millones de años"
 presente = "El presente"

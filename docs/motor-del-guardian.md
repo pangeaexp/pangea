@@ -6,14 +6,21 @@ Se conserva el inspector de la campaña, sin recuperar su implementación antigu
 Ambas demostraciones se limitan a la característica opcional `guardian_demo`.
 
 - La misión de 100 años sigue siendo una pantalla aislada, con sus dos
-  intervenciones y el balance por zona.
+  intervenciones y el balance por zona. El contenido se centra; los dos
+  bosques se comparan lado a lado en una vista ancha y se apilan en una
+  estrecha. «Volver al menú» queda fuera del área que se desplaza.
 - El mapa sintético de los dos zorros se abre desde el menú sin leer un
   guardado. `lab/guardian-riesgo.msgpack` es el planeta ficticio que ya se usaba
   en esa página, sin el encabezado ni los metadatos de guardado de Kunobi.
   El reloj queda pausado y no se escribe un guardado. Las intervenciones
   demostrativas son inmediatas y no cambian la mecánica de la campaña.
-- El visor de prueba independiente no abre almacenes compartidos.
-  El ejecutable nativo de la demostración usa otro directorio de datos.
+  El inspector nombra el hábitat, el rumbo y la aptitud del destino vecino;
+  las coordenadas exactas se conservan al pasar el puntero por la recomendación.
+- El visor de prueba independiente y el del ensayo no abren almacenes
+  compartidos ni esperan a que estén disponibles. Declaran `sinGuardados` en
+  el puente web para ocultar el aviso de guardado y los controles Guardar/
+  Cargar. La campaña conserva sus controles. El ejecutable nativo de la
+  demostración usa otro directorio de datos.
 - La combinación con `futurica_lab` permite entrar también al ensayo desde
   el mismo menú. Esta rama no cambia la navegación del espacio publicado
   ni da por resuelta la transición desde otra página o espacio de Kunobi.
