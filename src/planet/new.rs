@@ -43,6 +43,7 @@ impl Planet {
             hitos: Default::default(),
             corredores: Vec::new(),
             proyecciones: Vec::new(),
+            predicciones: Default::default(),
         };
 
         for (&kind, &n) in &start_params.space_buildings {

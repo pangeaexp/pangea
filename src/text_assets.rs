@@ -143,9 +143,14 @@ pub fn set_text_global(
 
 pub fn get_text<S: AsRef<str>>(s: S, map: HashMap<String, String>) -> String {
     let s = s.as_ref();
-    if let Some(translation_text) = TRANSLATION_TEXTS.read().unwrap().get(&LANG.load())
-        && let Some(text) = translation_text.0.get(s)
-    {
+    let texts = TRANSLATION_TEXTS.read().unwrap();
+    // Los textos nuevos de Pangea se escriben primero en español: si el idioma elegido aún no
+    // tiene la clave, se usa la española en vez de mostrar la clave.
+    let text = texts
+        .get(&LANG.load())
+        .and_then(|t| t.0.get(s))
+        .or_else(|| texts.get(&Lang::Spanish).and_then(|t| t.0.get(s)));
+    if let Some(text) = text {
         if map.is_empty() {
             return text.into();
         } else {

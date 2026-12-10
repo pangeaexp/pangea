@@ -203,6 +203,16 @@ pub enum ReportContent {
         cumplida: bool,
         extincion: Option<String>,
     },
+    // Pangea: se resuelve una predicción del guardián. También al final.
+    EventPrediccion {
+        pregunta: super::predicciones::Pregunta,
+        respuesta: bool,
+        acierto: bool,
+        /// Valor real de la magnitud, o porcentaje de poblaciones perdidas en una extinción
+        real: f32,
+        aciertos: u32,
+        total: u32,
+    },
 }
 
 impl ReportContent {

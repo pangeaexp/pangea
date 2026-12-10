@@ -29,6 +29,7 @@ mod monitoring;
 pub mod naturaleza;
 mod new;
 mod plague;
+pub mod predicciones;
 mod report;
 mod requirement;
 mod resources;
@@ -177,6 +178,9 @@ pub struct Planet {
     /// Proyecciones de tendencia guardadas en los capítulos (ver `tendencia`). También al final.
     #[serde(default)]
     pub proyecciones: Vec<tendencia::Proyeccion>,
+    /// Predicciones del guardián (ver `predicciones`). También al final.
+    #[serde(default)]
+    pub predicciones: predicciones::Predicciones,
 }
 
 impl Planet {
@@ -211,10 +215,13 @@ impl Planet {
         if !sim.preparando {
             // Primera Ley de la Futúrica: en cada capítulo nuevo se guarda lo que la tendencia
             // prevé, y al llegar su fecha se compara con lo que pasó.
-            if sim.capitulos.len() > capitulos {
+            if let Some(capitulo) = sim.capitulos.get(capitulos..).and_then(|c| c.last()) {
+                let capitulo = capitulo.clone();
                 self::tendencia::guardar(self, params);
+                self::predicciones::plantear(self, params, &capitulo);
             }
             self::tendencia::advance(self, params);
+            self::predicciones::advance(self, params);
         }
     }
 

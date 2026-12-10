@@ -127,6 +127,51 @@ impl Report {
                 };
                 (Notice, texto)
             }
+            ReportContent::EventPrediccion {
+                pregunta,
+                respuesta,
+                acierto,
+                real,
+                aciertos,
+                total,
+            } => {
+                use crate::planet::predicciones::Pregunta;
+                let respuesta = si_no(*respuesta);
+                let resultado = if *acierto {
+                    t!("futurica/prediccion/acierto")
+                } else {
+                    t!("futurica/prediccion/fallo")
+                };
+                let texto = match pregunta {
+                    Pregunta::Tendencia {
+                        magnitud, valor, ..
+                    } => t!(
+                        "futurica/prediccion/report-tendencia";
+                        magnitud = t!("futurica/magnitud-articulo", magnitud.as_ref()),
+                        valor = valor_magnitud(*magnitud, *valor),
+                        real = valor_magnitud(*magnitud, *real as f64),
+                        respuesta = respuesta,
+                        resultado = resultado,
+                        aciertos = aciertos,
+                        total = total
+                    ),
+                    Pregunta::Extincion { id } => t!(
+                        "futurica/prediccion/report-extincion";
+                        extincion = t!("geologia/extincion", id),
+                        // Cerca del 50 % el redondeo escondería quién acertó
+                        real = if (49.5..50.5).contains(real) {
+                            format!("{real:.1}")
+                        } else {
+                            format!("{real:.0}")
+                        },
+                        respuesta = respuesta,
+                        resultado = resultado,
+                        aciertos = aciertos,
+                        total = total
+                    ),
+                };
+                (if *acierto { Notice } else { Warn }, texto)
+            }
             ReportContent::EventEdadDetenida { edad } => {
                 (Warn, t!("geologia/edad-detenida", edad.as_ref()))
             }
@@ -324,6 +369,43 @@ pub fn texto_tiempo(ma: f64) -> String {
     } else {
         t!("geologia/anos"; n = miles_es((ma * 1e6).round() as u64))
     }
+}
+
+fn si_no(b: bool) -> String {
+    if b {
+        t!("futurica/prediccion/si")
+    } else {
+        t!("futurica/prediccion/no")
+    }
+}
+
+/// Texto de la pregunta de una predicción del guardián, para el diálogo del capítulo.
+pub fn pregunta_prediccion(p: &crate::planet::predicciones::Prediccion) -> String {
+    use crate::planet::predicciones::Pregunta;
+    match &p.pregunta {
+        Pregunta::Tendencia {
+            magnitud,
+            valor,
+            ciclo_hasta,
+        } => {
+            let ma = crate::planet::geologia::ma;
+            t!(
+                "futurica/prediccion/tendencia";
+                tiempo = texto_tiempo(ma(*ciclo_hasta) - ma(p.ciclo_desde)),
+                magnitud = t!("futurica/magnitud-articulo", magnitud.as_ref()),
+                valor = valor_magnitud(*magnitud, *valor)
+            )
+        }
+        Pregunta::Extincion { id } => t!(
+            "futurica/prediccion/extincion";
+            extincion = t!("geologia/extincion", id)
+        ),
+    }
+}
+
+/// «Sí» o «No», para la respuesta guardada de una predicción.
+pub fn respuesta_prediccion(b: bool) -> String {
+    si_no(b)
 }
 
 /// Valor de una magnitud de la Primera Ley: «21,3 °C», «1.250 ppm», «18,5 %».

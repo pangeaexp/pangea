@@ -402,10 +402,11 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             sim.capitulos.push(content);
         }
         if cycles == ciclo {
-            let perdidos = extinguir(planet, sim, params, e);
+            let perdida = extinguir(planet, sim, params, e);
+            predicciones::resolver_extincion(planet, e.id, perdida);
             let content = ReportContent::EventExtincion {
                 id: e.id.into(),
-                perdidos,
+                perdidos: perdida.map(|p| p.porcentaje()),
             };
             planet.reports.append(cycles, content.clone());
             sim.capitulos.push(content);
@@ -413,9 +414,38 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim, params: &Params) {
     }
 }
 
-/// Aplica una extinción. Devuelve el porcentaje de poblaciones de animales perdidas, o None si
-/// no había animales.
-fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion) -> Option<u32> {
+/// Poblaciones de animales antes de una extinción y cuántas se perdieron.
+#[derive(Clone, Copy, Debug)]
+pub struct Perdida {
+    pub perdidos: u32,
+    pub antes: u32,
+}
+
+impl Perdida {
+    /// Porcentaje exacto de poblaciones perdidas.
+    pub fn fraccion(&self) -> f64 {
+        self.perdidos as f64 / self.antes as f64 * 100.0
+    }
+
+    /// Porcentaje redondeado, para los informes.
+    pub fn porcentaje(&self) -> u32 {
+        self.fraccion().round() as u32
+    }
+
+    /// Sobreviven más de la mitad de las poblaciones (se decide con los recuentos, sin redondear).
+    pub fn mayoria_sobrevive(&self) -> bool {
+        self.perdidos * 2 < self.antes
+    }
+}
+
+/// Aplica una extinción. Devuelve las poblaciones de animales perdidas, o None si no había
+/// animales.
+fn extinguir(
+    planet: &mut Planet,
+    sim: &mut Sim,
+    params: &Params,
+    e: &Extincion,
+) -> Option<Perdida> {
     let perdida_base = match e.causa {
         Causa::Humana => perdida_humana(planet, sim),
         _ => e.perdida,
@@ -497,7 +527,7 @@ fn extinguir(planet: &mut Planet, sim: &mut Sim, params: &Params, e: &Extincion)
         }
     }
 
-    (antes > 0).then(|| (perdidos as f32 / antes as f32 * 100.0).round() as u32)
+    (antes > 0).then_some(Perdida { perdidos, antes })
 }
 
 /// Pérdida de la sexta extinción: un 35 % más la mitad de la fracción de tierra firme que ocupa
@@ -743,7 +773,9 @@ mod tests {
                 .sum::<usize>() as f32
         };
         let (dentro0, fuera0) = (contar(&planet, true), contar(&planet, false));
-        let perdidos = extinguir(&mut planet, &mut sim, &params, sexta).expect("había animales");
+        let perdidos = extinguir(&mut planet, &mut sim, &params, sexta)
+            .expect("había animales")
+            .porcentaje();
         let (dentro1, fuera1) = (contar(&planet, true), contar(&planet, false));
         eprintln!("sexta: {perdidos} %, refugio {dentro0}→{dentro1}, fuera {fuera0}→{fuera1}");
         assert!((25..=85).contains(&perdidos), "{perdidos}");
@@ -806,9 +838,17 @@ mod tests {
         planet.marte = Default::default();
         planet.hitos = Default::default();
         planet.proyecciones.clear();
+        planet.predicciones = Default::default();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
+        // Antes de las predicciones había 22 campos; el último era proyecciones.
+        assert_eq!(datos[..3], [0xdc, 0, 23]);
+        let cola = rmp_serde::to_vec(&predicciones::Predicciones::default()).unwrap();
+        assert!(datos.ends_with(&cola));
+        datos.truncate(datos.len() - cola.len());
+        datos[2] = 22;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert_eq!(vieja.predicciones, predicciones::Predicciones::default());
         // Antes de las proyecciones había 21 campos; el último era corredores.
-        assert_eq!(datos[..3], [0xdc, 0, 22]);
         assert_eq!(datos.pop(), Some(0x90)); // lista vacía de proyecciones
         datos[2] = 21;
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
