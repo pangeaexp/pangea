@@ -26,3 +26,11 @@ cargo build --profile wasm-release --target wasm32-unknown-unknown --features as
 Para el visor de prueba, genera el JS con wasm-bindgen (versión del lockfile),
 comprime el wasm con gzip y copia ambos, más el tar.gz de `assets/`, a
 `kunobi/guardian-demo/assets/`. No se versionan los binarios del motor.
+
+## Regresión de arranque del visor
+
+`node --test kunobi/guardian-demo/arranque.test.mjs` prueba que salir durante
+la descarga o antes del último cuadro no inicia Bevy sin lienzo; al volver
+se reutiliza el módulo preparado y no se arranca una segunda instancia.
+La preparación es asíncrona, pero el arranque de un módulo ya compilado
+usa `initSync` para no ceder el control después de comprobar el lienzo.

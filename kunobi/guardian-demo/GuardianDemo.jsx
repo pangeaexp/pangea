@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { arrancarGuardian } from './arranque.js'
 
 function cargarGlue(fuente, audios) {
   return new Promise((resolve, reject) => {
@@ -8,11 +9,11 @@ function cargarGlue(fuente, audios) {
       if (Base) window[nombre] = class extends Base { constructor(...a) { super(...a); audios.add(this) } }
     }
     const restaurar = () => { for (const nombre in original) if (original[nombre]) window[nombre] = original[nombre] }
-    const url = URL.createObjectURL(new Blob([fuente + '\nself.__pangeaInit = __wbg_init;\n'], { type: 'text/javascript' }))
+    const url = URL.createObjectURL(new Blob([fuente + '\nself.__guardianDemoInit = initSync;\n'], { type: 'text/javascript' }))
     const s = document.createElement('script')
     s.type = 'module'
     s.src = url
-    s.onload = () => { URL.revokeObjectURL(url); s.remove(); restaurar(); typeof self.__pangeaInit === 'function' ? resolve(self.__pangeaInit) : reject(new Error('No se pudo preparar el motor.')) }
+    s.onload = () => { URL.revokeObjectURL(url); s.remove(); restaurar(); typeof self.__guardianDemoInit === 'function' ? resolve(self.__guardianDemoInit) : reject(new Error('No se pudo preparar el motor.')) }
     s.onerror = () => { URL.revokeObjectURL(url); s.remove(); restaurar(); reject(new Error('No se pudo cargar el motor.')) }
     document.head.appendChild(s)
   })
@@ -42,6 +43,7 @@ function motorGlobal(wasm) {
     control: { estado: 1 },
     audios: new Set(),
     lienzo: null,
+    preparacion: null,
     arranque: null, // promesa del arranque, o null si no ha arrancado
     alSalir: null,
   })
@@ -69,6 +71,7 @@ export function GuardianDemo({ glue, wasm, recursos }) {
   const motor = motorGlobal(wasm)
   const [estado, setEstado] = useState(() => (motor.arranque ? 'pausa' : 'inactivo'))
   const [mensaje, setMensaje] = useState('')
+  const visible = useRef(true)
   const jugando = useRef(false)
   jugando.current = estado === 'jugando'
 
@@ -88,62 +91,75 @@ export function GuardianDemo({ glue, wasm, recursos }) {
 
   // Coloca el lienzo del motor en esta página y lo retira (pausado) al salir de ella.
   const hueco = useRef(null)
+  const montaje = useRef(null)
   useEffect(() => {
     const lienzo = lienzoDelMotor(motor)
-    hueco.current?.appendChild(lienzo)
+    const anfitrion = hueco.current
+    anfitrion.appendChild(lienzo)
+    const actual = { anfitrion }
+    montaje.current = actual
     motor.alSalir = () => { pausarMotor(motor, true); setEstado('pausa') }
     return () => {
-      motor.alSalir = null
-      pausarMotor(motor, true)
-      lienzo.remove()
+      montaje.current = null
+      if (lienzo.parentNode === anfitrion) {
+        motor.alSalir = null
+        pausarMotor(motor, true)
+        lienzo.remove()
+      }
     }
   }, [])
 
   // Pausa cuando la página no se ve (otra ventana o fuera de la vista).
   const contenedor = useRef(null)
   useEffect(() => {
-    let visible = true
-    const act = () => { if (jugando.current) pausarMotor(motor, document.hidden || !visible) }
+    const act = () => { if (jugando.current) pausarMotor(motor, document.hidden || !visible.current) }
     document.addEventListener('visibilitychange', act)
-    const obs = typeof IntersectionObserver === 'function' ? new IntersectionObserver(e => { visible = e[e.length - 1].isIntersecting; act() }) : null
+    const obs = typeof IntersectionObserver === 'function' ? new IntersectionObserver(e => { visible.current = e[e.length - 1].isIntersecting; act() }) : null
     if (contenedor.current) obs?.observe(contenedor.current)
     return () => { document.removeEventListener('visibilitychange', act); obs?.disconnect() }
   }, [])
 
   async function jugar() {
+    const actual = montaje.current
+    const montado = () => Boolean(
+      actual && montaje.current === actual &&
+      actual.anfitrion === motor.lienzo?.parentNode &&
+      motor.lienzo.isConnected &&
+      document.getElementById('game-screen') === motor.lienzo &&
+      globalThis.pangeaKunobi?.motor === motor
+    )
+    if (!montado()) return
     setMensaje('')
-    if (motor.arranque) {
-      setEstado('cargando')
-      try { await motor.arranque } catch {}
-      if (!motor.arranque) return jugar()
-      pausarMotor(motor, false)
-      setEstado('jugando')
-      motor.lienzo?.focus({ preventScroll: true })
-      return
-    }
     setEstado('cargando')
-    motor.arranque = (async () => {
-      const init = await cargarGlue(glue, motor.audios)
-      const r = await fetch(wasm)
-      if (!r.ok) throw new Error(`No se pudo leer el motor (HTTP ${r.status}).`)
-      const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-      const modulo = await WebAssembly.compile(bytes)
-      pausarMotor(motor, false)
-      await new Promise(res => requestAnimationFrame(res))
-      try {
-        await init({ module_or_path: modulo })
-      } catch (e) {
-        // winit en la web lanza esta excepción a propósito al arrancar su bucle.
-        if (!String(e?.message ?? e).includes('Using exceptions for control flow')) throw e
-      }
-    })()
-    setEstado('jugando')
     try {
-      await motor.arranque
-      motor.lienzo?.focus({ preventScroll: true })
+      const listo = await arrancarGuardian(motor, {
+        montado,
+        preparar: async () => {
+          const init = await cargarGlue(glue, motor.audios)
+          const r = await fetch(wasm)
+          if (!r.ok) throw new Error(`No se pudo leer el motor (HTTP ${r.status}).`)
+          const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+          return { init, modulo: await WebAssembly.compile(bytes) }
+        },
+        siguienteCuadro: () => new Promise(resolve => requestAnimationFrame(resolve)),
+        iniciar: async ({ init, modulo }) => {
+          try {
+            // El módulo ya está compilado. No ceder el control entre comprobar
+            // el lienzo y ejecutar el arranque de Rust.
+            init({ module: modulo })
+          } catch (e) {
+            // winit en la web lanza esta excepción al arrancar su bucle.
+            if (!String(e?.message ?? e).includes('Using exceptions for control flow')) throw e
+          }
+        },
+      })
+      if (!listo || !montado()) return
+      pausarMotor(motor, document.hidden || !visible.current)
+      setEstado('jugando')
+      motor.lienzo.focus({ preventScroll: true })
     } catch (e) {
+      if (!montado()) return
       console.error('Pangea: error al iniciar', e)
-      motor.arranque = null
       setMensaje(e instanceof Error ? e.message : String(e))
       setEstado('error')
     }
