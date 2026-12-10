@@ -108,6 +108,8 @@ pub struct Marte {
     /// Años con vida pionera haciendo fotosíntesis.
     pub anos_vida: f64,
     /// Producción de nanovarillas de la base, de 0 a 1 (1 = 30 litros por segundo).
+    /// `SIN_PRODUCCION` en las partidas de la fase 6, que no guardaban el campo (ver `migrar`).
+    #[serde(default = "sin_produccion")]
     pub produccion: f32,
     /// Población humana media de los últimos años (unos 20), para saber si le sobra gente.
     /// (Se llamaba así cuando guardaba solo la del ciclo anterior; el nombre sigue por el guardado.)
@@ -168,11 +170,23 @@ impl Marte {
     }
 }
 
+/// Valor de `produccion` en una partida guardada sin el campo (fase 6). Una partida de ahora
+/// puede guardar 0 con calor en Marte (fábricas paradas), así que el 0 no sirve de marca.
+pub const SIN_PRODUCCION: f32 = -1.0;
+
+fn sin_produccion() -> f32 {
+    SIN_PRODUCCION
+}
+
 /// Partidas de la fase 6, guardadas sin `produccion`: las fábricas ya daban el calor que tiene
-/// Marte. Se llama al cargar una partida.
+/// Marte. Se llama al cargar una partida, y en `advance` por si acaso.
 pub fn migrar(m: &mut Marte) {
-    if m.produccion == 0.0 && m.calor > 0.0 && m.tiene(3) {
-        m.produccion = (m.calor / CALOR_NANO).min(1.0);
+    if m.produccion < 0.0 {
+        m.produccion = if m.tiene(3) {
+            (m.calor / CALOR_NANO).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
     }
 }
 
@@ -197,6 +211,7 @@ pub fn advance(planet: &mut Planet, sim: &mut Sim) {
     let calor_co2 = planet.carbono_humano.calentamiento_co2();
     let mut nuevos = Vec::new();
     let m = &mut planet.marte;
+    migrar(m);
 
     // 1. Energía limpia y clima estabilizado
     if calor_co2 <= m.calor_anterior + 0.001 {
@@ -326,8 +341,19 @@ mod tests {
         datos[0] = 0x90 | 11;
         let cola = rmp_serde::to_vec(&0.0f32).unwrap();
         datos.truncate(datos.len() - 2 * cola.len());
-        let m: Marte = rmp_serde::from_slice(&datos).unwrap();
+        let mut m: Marte = rmp_serde::from_slice(&datos).unwrap();
+        assert_eq!(m.produccion, SIN_PRODUCCION);
+        migrar(&mut m);
         assert_eq!(m, Marte::default());
+        // Una partida de ahora con las fábricas paradas guarda 0 y sigue en 0.
+        let parada = Marte {
+            logros: 0b111,
+            calor: 5.0,
+            ..Default::default()
+        };
+        let mut m: Marte = rmp_serde::from_slice(&rmp_serde::to_vec(&parada).unwrap()).unwrap();
+        migrar(&mut m);
+        assert_eq!(m.produccion, 0.0);
     }
 
     #[test]
@@ -414,13 +440,15 @@ mod tests {
         let mut m = Marte {
             logros: 0b111,
             calor: CALOR_NANO / 2.0,
+            produccion: SIN_PRODUCCION,
             ..Default::default()
         };
         migrar(&mut m);
         assert_eq!(m.produccion, 0.5);
-        // Una partida nueva sin base no tiene fábricas.
+        // Sin base no hay fábricas.
         let mut m = Marte {
             calor: 1.0,
+            produccion: SIN_PRODUCCION,
             ..Default::default()
         };
         migrar(&mut m);
