@@ -125,17 +125,43 @@ pub fn sim_civs(planet: &mut Planet, sim: &mut Sim, params: &Params) {
             // del Paleolítico (1.000 años por ciclo) los cazadores-recolectores tendrían si no
             // unos 40 intentos en 300.000 años y no saldrían de su región, cuando en la historia
             // real llegaron a todos los continentes menos la Antártida.
-            let intentos = if tierra {
+            if tierra {
                 let anos = super::geologia::anos_por_ciclo(planet.cycles) as f32
                     * params.sim.settlement_spread_interval_cycles as f32;
-                (anos / ANOS_ENTRE_EXPANSIONES)
-                    .round()
-                    .clamp(1.0, MAX_EXPANSIONES) as u32
+                // Intentos esperados por los años del intervalo: con ciclos cortos (el siglo
+                // final va a 5 años por ciclo) no hay un intento cada intervalo, sino uno cada
+                // 350 años de media, como en el resto de la historia.
+                let esperados = (anos / ANOS_ENTRE_EXPANSIONES).min(MAX_EXPANSIONES);
+                let mut intentos = esperados.floor() as u32;
+                if sim.rng.random_bool(esperados.fract() as f64) {
+                    intentos += 1;
+                }
+                // El saber pasa a los vecinos una vez por intervalo, como en gaia-maker: no se
+                // multiplica con los intentos de fundar asentamientos.
+                spread_settlement(
+                    planet,
+                    sim,
+                    p,
+                    &settlement,
+                    params,
+                    animal_attr,
+                    true,
+                    false,
+                );
+                for _ in 0..intentos {
+                    spread_settlement(
+                        planet,
+                        sim,
+                        p,
+                        &settlement,
+                        params,
+                        animal_attr,
+                        false,
+                        true,
+                    );
+                }
             } else {
-                1
-            };
-            for _ in 0..intentos {
-                spread_settlement(planet, sim, p, &settlement, params, animal_attr);
+                spread_settlement(planet, sim, p, &settlement, params, animal_attr, true, true);
             }
         }
 
@@ -240,6 +266,7 @@ fn update_state(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spread_settlement(
     planet: &mut Planet,
     sim: &mut Sim,
@@ -247,6 +274,8 @@ fn spread_settlement(
     settlement: &Settlement,
     params: &Params,
     animal_attr: &AnimalAttr,
+    propagar: bool,
+    fundar: bool,
 ) {
     let pop_growth_control = planet
         .civs
@@ -271,6 +300,9 @@ fn spread_settlement(
             continue;
         }
         if planet.map[q].structure.is_none() {
+            if !fundar {
+                continue;
+            }
             let cap_animal = super::animal::calc_cap_by_atmo_temp(
                 planet,
                 p,
@@ -286,6 +318,7 @@ fn spread_settlement(
                 target_tiles.push(q);
             }
         } else if let Some(Structure::Settlement(s)) = &mut planet.map[q].structure
+            && propagar
             && s.age < settlement.age
             && s.id == settlement.id
             && sim.rng.random_bool(params.sim.technology_propagation_prob)
