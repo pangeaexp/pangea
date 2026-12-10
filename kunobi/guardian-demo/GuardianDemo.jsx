@@ -9,7 +9,15 @@ function cargarGlue(fuente, audios) {
       if (Base) window[nombre] = class extends Base { constructor(...a) { super(...a); audios.add(this) } }
     }
     const restaurar = () => { for (const nombre in original) if (original[nombre]) window[nombre] = original[nombre] }
-    const url = URL.createObjectURL(new Blob([fuente + '\nself.__guardianDemoInit = initSync;\n'], { type: 'text/javascript' }))
+    const preparar = `
+      self.__guardianDemoInit = async (bytes) => {
+        const imports = __wbg_get_imports();
+        __wbg_init_memory(imports);
+        const { instance, module } = await WebAssembly.instantiate(bytes, imports);
+        return () => __wbg_finalize_init(instance, module);
+      };
+    `
+    const url = URL.createObjectURL(new Blob([fuente, preparar], { type: 'text/javascript' }))
     const s = document.createElement('script')
     s.type = 'module'
     s.src = url
@@ -28,7 +36,7 @@ const capa = { position: 'absolute', inset: 0, display: 'grid', placeContent: 'c
 // solo lo pausan, y «Jugar» lo retoma; al volver a la página se reutiliza el mismo lienzo.
 // Cambia con cada versión del motor publicada en el espacio: un motor de una versión anterior que
 // siga vivo en el visor no se reutiliza.
-const VERSION_MOTOR = 'guardian-demo-01'
+const VERSION_MOTOR = 'guardian-demo-02'
 
 function motorGlobal(wasm) {
   const clave = `${VERSION_MOTOR} ${wasm}`
@@ -140,14 +148,15 @@ export function GuardianDemo({ glue, wasm, recursos }) {
           const r = await fetch(wasm)
           if (!r.ok) throw new Error(`No se pudo leer el motor (HTTP ${r.status}).`)
           const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-          return { init, modulo: await WebAssembly.compile(bytes) }
+          // Asíncrono también al instanciar: el visor web limita las instancias síncronas grandes.
+          return init(bytes)
         },
         siguienteCuadro: () => new Promise(resolve => requestAnimationFrame(resolve)),
-        iniciar: async ({ init, modulo }) => {
+        iniciar: async arrancar => {
           try {
-            // El módulo ya está compilado. No ceder el control entre comprobar
-            // el lienzo y ejecutar el arranque de Rust.
-            init({ module: modulo })
+            // La instancia ya está preparada. El arranque de Rust es síncrono
+            // y solo ocurre después de la última comprobación del lienzo.
+            arrancar()
           } catch (e) {
             // winit en la web lanza esta excepción al arrancar su bucle.
             if (!String(e?.message ?? e).includes('Using exceptions for control flow')) throw e

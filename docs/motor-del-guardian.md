@@ -39,5 +39,7 @@ comprime el wasm con gzip y copia ambos, más el tar.gz de `assets/`, a
 `node --test kunobi/guardian-demo/arranque.test.mjs` prueba que salir durante
 la descarga o antes del último cuadro no inicia Bevy sin lienzo; al volver
 se reutiliza el módulo preparado y no se arranca una segunda instancia.
-La preparación es asíncrona, pero el arranque de un módulo ya compilado
-usa `initSync` para no ceder el control después de comprobar el lienzo.
+El visor compila e instancia el WebAssembly de forma asíncrona para que el
+límite de las instancias síncronas del navegador no bloquee el motor.
+La función de arranque de wasm-bindgen se llama después de volver a
+comprobar el lienzo y sin ceder el control entre ambas operaciones.
