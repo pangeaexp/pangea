@@ -10,8 +10,12 @@ mod hover_tile_tooltip;
 mod indicators;
 mod main_menu;
 mod map;
+#[cfg(feature = "guardian_demo")]
+mod mapa_guardian;
 mod marte;
 mod misc;
+#[cfg(feature = "guardian_demo")]
+mod mision_antropoceno;
 mod new_planet;
 mod preferences;
 mod reports;

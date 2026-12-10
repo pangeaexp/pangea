@@ -26,6 +26,15 @@ pub fn indicators(
     cursor_mode: Res<CursorMode>,
     (mut planet, textures, params, conf): (ResMut<Planet>, Res<UiTextures>, Res<Params>, Res<Conf>),
     diagnostics_store: Res<DiagnosticsStore>,
+    #[cfg(feature = "guardian_demo")]
+    (demo_guardian, mut zorro, mut plan, mut centrado, mut ventanas, mut display): (
+        Res<crate::manage_planet::DemoGuardian>,
+        Local<usize>,
+        Local<crate::planet::mapa_guardian::PlanDemo>,
+        EventWriter<crate::screen::Centering>,
+        ResMut<super::WindowsOpenState>,
+        ResMut<crate::draw::DisplayOpts>,
+    ),
     #[cfg(feature = "futurica_lab")] (mut ensayo, sim): (
         ResMut<super::futurica::Estado>,
         Res<crate::planet::Sim>,
@@ -47,6 +56,17 @@ pub fn indicators(
     if switch.read().last().is_some() {
         seleccion.soltar();
         *last_hover_tile = None;
+        #[cfg(feature = "guardian_demo")]
+        {
+            *zorro = 0;
+            *plan = Default::default();
+            if demo_guardian.0 {
+                ventanas.map = false;
+                ventanas.reports = false;
+                display.animals = true;
+                *current_layer = OverlayLayerKind::None;
+            }
+        }
         #[cfg(feature = "futurica_lab")]
         {
             ensayo.0 = None;
@@ -67,6 +87,16 @@ pub fn indicators(
         .unwrap_or(Coords(0, 0));
     let p = seleccion.objetivo(hover, ultima);
     let fijada = seleccion.fijada().is_some();
+    #[cfg(feature = "guardian_demo")]
+    let p = if demo_guardian.0 {
+        plan.posicion(*zorro)
+    } else {
+        p
+    };
+    #[cfg(feature = "guardian_demo")]
+    let mut enfocar = false;
+    #[cfg(feature = "guardian_demo")]
+    let mut evaluar = false;
     let mut abrir_corredor = None;
     let rect = egui::Window::new("hover-tile-indicator")
         .vscroll(hay_inspector)
@@ -77,6 +107,37 @@ pub fn indicators(
         .frame(frame)
         .anchor(egui::Align2::RIGHT_TOP, [0.0, y])
         .show(ctx, |ui| {
+            #[cfg(feature = "guardian_demo")]
+            if demo_guardian.0 {
+                ui.strong(t!("riesgo-antropoceno/demo-encontrar"));
+                for (i, clave) in ["demo-calor", "demo-biomasa"].into_iter().enumerate() {
+                    if ui
+                        .selectable_label(*zorro == i, t!("riesgo-antropoceno", clave))
+                        .clicked()
+                    {
+                        *zorro = i;
+                        enfocar = true;
+                    }
+                }
+                let p = plan.posicion(*zorro);
+                ui.separator();
+                evaluar = super::mapa_guardian::acciones(ui, &planet, &params, &mut plan, *zorro);
+                egui::CollapsingHeader::new(t!("riesgo-antropoceno/demo-datos"))
+                    .id_salt("antropoceno-demo-datos")
+                    .show(ui, |ui| {
+                        tile_info_indicators(
+                            ui,
+                            p,
+                            &planet,
+                            &textures,
+                            &mut current_layer,
+                            &mut update_draw,
+                            &se_player,
+                        )
+                    });
+                super::riesgo_antropoceno::mostrar(ui, &planet, &params, p, false);
+                return;
+            }
             if hay_inspector {
                 if fijada {
                     ui.horizontal_wrapped(|ui| {
@@ -110,6 +171,18 @@ pub fn indicators(
         .rect;
     occupied_screen_space.push_egui_window_rect(rect);
     y += rect.height();
+
+    #[cfg(feature = "guardian_demo")]
+    if demo_guardian.0 && (evaluar || enfocar) {
+        if evaluar {
+            plan.evaluar(&mut planet, &params);
+        }
+        let q = plan.posicion(*zorro);
+        centrado.send(crate::screen::Centering::new(
+            (Vec2::new(q.0 as f32, q.1 as f32) + Vec2::splat(0.5)) * crate::planet::TILE_SIZE,
+        ));
+        update_draw.update();
+    }
 
     if let Some((id, destino)) = abrir_corredor
         && crate::planet::corredores::abrir(&mut planet, &params, p, destino, id)

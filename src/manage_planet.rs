@@ -26,6 +26,8 @@ pub struct GlobalData {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Event)]
 pub enum ManagePlanet {
+    #[cfg(feature = "guardian_demo")]
+    AbrirMapaGuardian,
     New(StartParams),
     #[cfg(feature = "futurica_lab")]
     AbrirEnsayoFuturica,
@@ -49,6 +51,10 @@ pub enum ManagePlanet {
 #[derive(Clone, Default, Debug, Event)]
 pub struct SwitchPlanet;
 
+#[cfg(feature = "guardian_demo")]
+#[derive(Resource, Default)]
+pub(crate) struct DemoGuardian(pub bool);
+
 #[derive(Clone, Default, Debug, Event)]
 pub struct GlobalDataChanged {
     pub app_exit_after_saved: bool,
@@ -64,6 +70,8 @@ impl Resource for Sim {}
 
 impl Plugin for ManagePlanetPlugin {
     fn build(&self, app: &mut App) {
+        #[cfg(feature = "guardian_demo")]
+        app.init_resource::<DemoGuardian>();
         app.add_event::<ManagePlanet>()
             .add_event::<ManagePlanetError>()
             .add_event::<SwitchPlanet>()
@@ -163,6 +171,7 @@ fn start_sim(mut update_draw: ResMut<UpdateDraw>) {
 }
 
 fn update(
+    #[cfg(feature = "guardian_demo")] demo: Res<DemoGuardian>,
     (mut planet, mut sim): (ResMut<Planet>, ResMut<Sim>),
     mut update_draw: ResMut<UpdateDraw>,
     mut ew_manage_planet: EventWriter<ManagePlanet>,
@@ -187,6 +196,12 @@ fn update(
     if er_switch_planet.read().last().is_some() {
         *speed = GameSpeed::Paused;
         planet.update(&mut sim, &params);
+    }
+
+    #[cfg(feature = "guardian_demo")]
+    if demo.0 {
+        *speed = GameSpeed::Paused;
+        return;
     }
 
     let now = time.elapsed();
@@ -264,6 +279,7 @@ pub enum ManagePlanetError {
 }
 
 fn manage_planet(
+    #[cfg(feature = "guardian_demo")] mut demo: ResMut<DemoGuardian>,
     mut command: Commands,
     mut er_manage_planet: EventReader<ManagePlanet>,
     mut ew_manage_planet_error: EventWriter<ManagePlanetError>,
@@ -288,6 +304,10 @@ fn manage_planet(
     };
     #[cfg(feature = "futurica_lab")]
     if matches!(e, ManagePlanet::AbrirEnsayoFuturica) {
+        #[cfg(feature = "guardian_demo")]
+        {
+            demo.0 = false;
+        }
         let (p, sim) = crate::planet::futurica::escenario(&params);
         let q = crate::planet::futurica::ZORRO_OESTE;
         ew_centering.send(Centering::new(
@@ -299,7 +319,23 @@ fn manage_planet(
         next_game_state.set(GameState::Running);
         return;
     }
+    #[cfg(feature = "guardian_demo")]
+    if matches!(e, ManagePlanet::AbrirMapaGuardian) {
+        let p = crate::planet::mapa_guardian::cargar();
+        let q = crate::planet::mapa_guardian::ZORROS_DEMO[0];
+        ew_centering.send(Centering::new(
+            (Vec2::new(q.0 as f32, q.1 as f32) + Vec2::splat(0.5)) * TILE_SIZE,
+        ));
+        command.insert_resource(Sim::new(&p, &params));
+        command.insert_resource(p);
+        demo.0 = true;
+        ew_switch_planet.send_default();
+        next_game_state.set(GameState::Running);
+        return;
+    }
     let new_planet = match e {
+        #[cfg(feature = "guardian_demo")]
+        ManagePlanet::AbrirMapaGuardian => unreachable!(),
         #[cfg(feature = "futurica_lab")]
         ManagePlanet::AbrirEnsayoFuturica => unreachable!(),
         ManagePlanet::New(start_params) => {
@@ -333,6 +369,10 @@ fn manage_planet(
             Some(planet)
         }
         ManagePlanet::Save { auto, .. } => {
+            #[cfg(feature = "guardian_demo")]
+            if demo.0 {
+                return;
+            }
             #[cfg(feature = "futurica_lab")]
             if planet
                 .as_ref()
@@ -415,6 +455,10 @@ fn manage_planet(
     };
 
     if let Some(new_planet) = new_planet {
+        #[cfg(feature = "guardian_demo")]
+        {
+            demo.0 = false;
+        }
         ew_centering.send(Centering::new(Vec2::new(
             new_planet.map.size().0 as f32 * TILE_SIZE / 2.0,
             new_planet.map.size().1 as f32 * TILE_SIZE / 2.0,
