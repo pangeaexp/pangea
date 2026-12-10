@@ -1,0 +1,31 @@
+[futurica]
+si-nada-cambia = "If nothing changes"
+frase = "First Law: if nothing changes, in {$tiempo} it will reach {$valor} ({$cambio})."
+sin-datos = "First Law: there are not enough records yet to extend the trend."
+report-cumplida = "First Law: {$tiempo} ago the trend forecast {$previsto} of {$magnitud}. Today there is {$real}: the trend held."
+report-rota = "First Law: {$tiempo} ago the trend forecast {$previsto} of {$magnitud}. Today there is {$real}: something broke the trend."
+report-rota-extincion = "First Law: {$tiempo} ago the trend forecast {$previsto} of {$magnitud}. Today there is {$real}: the {$extincion} broke the trend."
+
+[futurica.magnitud]
+temperatura = "mean temperature"
+co2 = "CO₂"
+oxigeno = "oxygen"
+
+[futurica.prediccion]
+titulo = "Guardian's prediction"
+tendencia = "In {$tiempo}, will {$magnitud} be above {$valor}?"
+extincion = "Will more than half of the animal populations survive the {$extincion}?"
+pista = "Hint: look at the «If nothing changes» line in Statistics > History. What is happening tends to continue… until something breaks it."
+si = "Yes"
+no = "No"
+respondida = "Your prediction: {$respuesta}. It will be settled on its date."
+marcador = "Right: {$aciertos} of {$total}"
+report-tendencia = "Prediction: would {$magnitud} be above {$valor}? It is {$real}. You said «{$respuesta}» and {$resultado}. Score: {$aciertos} of {$total}."
+report-extincion = "Prediction: would more than half of the populations survive the {$extincion}? {$real} % were lost. You said «{$respuesta}» and {$resultado}. Score: {$aciertos} of {$total}."
+acierto = "you were right"
+fallo = "you were wrong"
+
+[futurica.magnitud-articulo]
+temperatura = "the mean temperature"
+co2 = "CO₂"
+oxigeno = "oxygen"

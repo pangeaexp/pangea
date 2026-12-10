@@ -158,7 +158,12 @@ impl Report {
                     Pregunta::Extincion { id } => t!(
                         "futurica/prediccion/report-extincion";
                         extincion = t!("geologia/extincion", id),
-                        real = format!("{real:.0}"),
+                        // Cerca del 50 % el redondeo escondería quién acertó
+                        real = if (49.5..50.5).contains(real) {
+                            format!("{real:.1}")
+                        } else {
+                            format!("{real:.0}")
+                        },
                         respuesta = respuesta,
                         resultado = resultado,
                         aciertos = aciertos,

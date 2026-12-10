@@ -9,6 +9,7 @@
 //! El guardián no gana nada en la partida por acertar: así sigue sin poder cambiar el curso de
 //! la vida.
 
+use super::geologia::Perdida;
 use super::tendencia::{self, Magnitud, Tendencia};
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -136,10 +137,10 @@ pub fn advance(planet: &mut Planet, params: &Params) {
     }
 }
 
-/// Resuelve las predicciones sobre una extinción que acaba de llegar. `perdidos` es el
-/// porcentaje de poblaciones de animales perdidas (None si no había animales: entonces la
-/// pregunta no cuenta).
-pub fn resolver_extincion(planet: &mut Planet, id: &str, perdidos: Option<u32>) {
+/// Resuelve las predicciones sobre una extinción que acaba de llegar. `perdida` son las
+/// poblaciones de animales perdidas (None si no había animales: entonces la pregunta no
+/// cuenta).
+pub fn resolver_extincion(planet: &mut Planet, id: &str, perdida: Option<Perdida>) {
     if planet
         .predicciones
         .abierta
@@ -156,12 +157,18 @@ pub fn resolver_extincion(planet: &mut Planet, id: &str, perdidos: Option<u32>) 
         }
         _ => true,
     });
-    let Some(perdidos) = perdidos else {
+    let Some(perdida) = perdida else {
         return;
     };
     let cycles = planet.cycles;
     for p in resueltas {
-        anotar(planet, cycles, p, perdidos < 50, perdidos as f64);
+        anotar(
+            planet,
+            cycles,
+            p,
+            perdida.mayoria_sobrevive(),
+            perdida.fraccion(),
+        );
     }
 }
 
@@ -230,14 +237,22 @@ mod tests {
             respuesta: Some(r),
         };
         planet.predicciones.pendientes = vec![pregunta(true), pregunta(false), tendencia(10)];
-        resolver_extincion(&mut planet, "permico", Some(80));
+        let perdida = |perdidos, antes| Some(Perdida { perdidos, antes });
+        resolver_extincion(&mut planet, "permico", perdida(80, 100));
         assert_eq!(planet.predicciones.aciertos, 1);
         assert_eq!(planet.predicciones.fallos, 1);
         assert_eq!(planet.predicciones.pendientes.len(), 1);
+        // 499 de 1.000 perdidas se redondea a 50 %, pero sobrevive la mayoría
+        planet.predicciones.pendientes.push(pregunta(true));
+        resolver_extincion(&mut planet, "permico", perdida(499, 1000));
+        assert_eq!(planet.predicciones.aciertos, 2);
+        planet.predicciones.pendientes.push(pregunta(true));
+        resolver_extincion(&mut planet, "permico", perdida(500, 1000));
+        assert_eq!(planet.predicciones.fallos, 2);
         // Sin animales no cuenta
         planet.predicciones.pendientes.push(pregunta(true));
         resolver_extincion(&mut planet, "permico", None);
-        assert_eq!(planet.predicciones.total(), 2);
+        assert_eq!(planet.predicciones.total(), 4);
         assert_eq!(planet.predicciones.pendientes.len(), 1);
     }
 
