@@ -19,6 +19,8 @@ pub enum MainMenuMode {
     #[default]
     Menu,
     Tutorial,
+    #[cfg(feature = "guardian_demo")]
+    MisionAntropoceno,
     NewPlanet,
     Load,
     Credit,
@@ -29,6 +31,8 @@ pub enum MainMenuMode {
 pub struct MainMenuState {
     pub mode: MainMenuMode,
     pub new_planet: NewPlanetState,
+    #[cfg(feature = "guardian_demo")]
+    mision: super::mision_antropoceno::Pantalla,
     pub error: Option<ManagePlanetError>,
 }
 
@@ -37,6 +41,8 @@ impl MainMenuState {
         MainMenuState {
             mode: MainMenuMode::Menu,
             new_planet: NewPlanetState::new(params),
+            #[cfg(feature = "guardian_demo")]
+            mision: Default::default(),
             error: None,
         }
     }
@@ -84,6 +90,16 @@ pub fn main_menu(
                         if ui.button("Ensayar dos futuros · prueba").clicked() {
                             ew_manage_planet.send(ManagePlanet::AbrirEnsayoFuturica);
                         }
+                        #[cfg(feature = "guardian_demo")]
+                        {
+                            if ui.button(t!("mision-antropoceno/titulo")).clicked() {
+                                state.mision = Default::default();
+                                state.mode = MainMenuMode::MisionAntropoceno;
+                            }
+                            if ui.button(t!("riesgo-antropoceno/demo-mapa")).clicked() {
+                                ew_manage_planet.send(ManagePlanet::AbrirMapaGuardian);
+                            }
+                        }
                         resume_ui(ui, &global_data, &mut ew_manage_planet, &save_state);
                         if ui.button(t!("new")).clicked() {
                             state.mode = MainMenuMode::NewPlanet;
@@ -121,6 +137,13 @@ pub fn main_menu(
                 .unwrap();
             display_version(&mut egui_ctxs);
             display_web_limit_warning(&mut egui_ctxs);
+        }
+        #[cfg(feature = "guardian_demo")]
+        MainMenuMode::MisionAntropoceno => {
+            if super::mision_antropoceno::mostrar(egui_ctxs.ctx_mut(), &mut state.mision) {
+                state.mode = MainMenuMode::Menu;
+                se_player.play("window-close");
+            }
         }
         MainMenuMode::Tutorial => {
             if let Some(cancelled) = super::saveload::check_save_limit(

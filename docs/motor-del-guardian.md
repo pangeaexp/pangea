@@ -1,0 +1,28 @@
+# Motor de las demostraciones del Guardián
+
+El código de la misión y del mapa de riesgo se porta desde la línea local que
+contenía la versión del Guardián publicada en diciembre (e3b5cc9 a 228805e).
+Se conserva el inspector de la campaña, sin recuperar su implementación antigua.
+Ambas demostraciones se limitan a la característica opcional `guardian_demo`.
+
+- La misión de 100 años sigue siendo una pantalla aislada, con sus dos
+  intervenciones y el balance por zona.
+- El mapa sintético de los dos zorros se abre desde el menú sin leer un
+  guardado. `lab/guardian-riesgo.msgpack` es el planeta ficticio que ya se usaba
+  en esa página, sin el encabezado ni los metadatos de guardado de Kunobi.
+  El reloj queda pausado y no se escribe un guardado. Las intervenciones
+  demostrativas son inmediatas y no cambian la mecánica de la campaña.
+- El visor de prueba independiente no abre almacenes compartidos.
+  El ejecutable nativo de la demostración usa otro directorio de datos.
+- La combinación con `futurica_lab` permite entrar también al ensayo desde
+  el mismo menú. Esta rama no cambia la navegación del espacio publicado
+  ni da por resuelta la transición desde otra página o espacio de Kunobi.
+
+```sh
+cargo test --release --features guardian_demo,futurica_lab --bin pangea
+cargo build --profile wasm-release --target wasm32-unknown-unknown --features asset_tar,guardian_demo,futurica_lab
+```
+
+Para el visor de prueba, genera el JS con wasm-bindgen (versión del lockfile),
+comprime el wasm con gzip y copia ambos, más el tar.gz de `assets/`, a
+`kunobi/guardian-demo/assets/`. No se versionan los binarios del motor.

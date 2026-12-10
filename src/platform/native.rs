@@ -22,9 +22,11 @@ pub fn addon_directory() -> Vec<std::path::PathBuf> {
 }
 
 fn find_data_dir() -> Option<std::path::PathBuf> {
-    #[cfg(feature = "futurica_lab")]
+    #[cfg(feature = "guardian_demo")]
+    let directorio = "pangea-guardian-demo";
+    #[cfg(all(feature = "futurica_lab", not(feature = "guardian_demo")))]
     let directorio = "pangea-futurica-lab";
-    #[cfg(not(feature = "futurica_lab"))]
+    #[cfg(not(any(feature = "futurica_lab", feature = "guardian_demo")))]
     let directorio = env!("CARGO_PKG_NAME");
     dirs::data_dir().map(|path| path.join(directorio))
 }

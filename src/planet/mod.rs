@@ -23,8 +23,12 @@ pub mod guardian;
 mod heat_transfer;
 mod initial_conditions;
 mod map_generator;
+#[cfg(feature = "guardian_demo")]
+pub(crate) mod mapa_guardian;
 pub mod marte;
 mod misc;
+#[cfg(feature = "guardian_demo")]
+pub(crate) mod mision_antropoceno;
 mod monitoring;
 pub mod naturaleza;
 mod new;
