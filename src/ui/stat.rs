@@ -428,6 +428,9 @@ fn history_stat(
         })
         .flatten();
     let n_futuro = if tierra { tendencia::VENTANA } else { 0 };
+    // La proyección abarca tanto tiempo como los puntos ajustados, así que ocupa el mismo ancho
+    // que ellos en la gráfica: una tendencia recta se ve con la misma pendiente a los dos lados.
+    let ancho_futuro = (n_registros.min(tendencia::VENTANA).saturating_sub(1) as u64 * paso) as f64;
     let proyeccion: Option<(plot::PlotPoints, f64)> = tendencia.map(|t| {
         let mut ultimo_valor = t.valor_actual;
         let horizonte = t.horizonte();
@@ -441,12 +444,17 @@ fn history_stat(
                 min = min.min(v);
                 max = max.max(v);
                 ultimo_valor = v;
-                [x_fin + (k as u64 * paso) as f64, v]
+                [x_fin + ancho_futuro * k as f64 / n_futuro as f64, v]
             })
             .collect();
         (puntos.into(), ultimo_valor)
     });
-    let x_fin_grafica = x_fin + (n_futuro as u64 * paso) as f64;
+    let x_fin_grafica = x_fin
+        + if proyeccion.is_some() {
+            ancho_futuro
+        } else {
+            0.0
+        };
 
     let item_copy = *item;
     let label_formatter = move |_s: &str, value: &plot::PlotPoint| item_copy.format_value(value.y);
