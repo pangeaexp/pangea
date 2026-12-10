@@ -75,6 +75,19 @@ pub fn map_window(
     mut legend: Local<Option<Legend>>,
 ) {
     *image_update_counter += 1;
+    let switched = er_switch_planet.read().fold(false, |_, _| true);
+    // Si está plegado, conserva la actualización para cuando se vuelva a abrir.
+    need_update.0 |= switched;
+
+    #[cfg(feature = "futurica_lab")]
+    if switched
+        && planet.basics.name == crate::planet::futurica::NOMBRE
+        && egui_ctxs.ctx_mut().screen_rect().width() < 540.0
+    {
+        // En vertical el minimapa desplegado cubre el botón del ensayo.
+        // Se puede volver a abrir desde su icono habitual.
+        wos.map = false;
+    }
 
     if !wos.map {
         let rect = egui::Window::new("reports-map")
@@ -116,8 +129,7 @@ pub fn map_window(
         map_tex_handle.as_mut().unwrap()
     };
 
-    let switched = er_switch_planet.read().fold(false, |_, _| true);
-    if *image_update_counter >= 60 || *map_layer != *before_map_layer || need_update.0 || switched {
+    if *image_update_counter >= 60 || *map_layer != *before_map_layer || need_update.0 {
         let color_image = map_img(&planet, &sim, &params, *map_layer, &color_materials, m);
         map_tex_handle.set(color_image, egui::TextureOptions::NEAREST);
         *before_map_layer = *map_layer;
