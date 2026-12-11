@@ -44,6 +44,7 @@ impl Planet {
             corredores: Vec::new(),
             proyecciones: Vec::new(),
             predicciones: Default::default(),
+            poblaciones: Default::default(),
         };
 
         for (&kind, &n) in &start_params.space_buildings {

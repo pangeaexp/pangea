@@ -85,11 +85,19 @@ pub fn plantear(planet: &mut Planet, params: &Params, capitulo: &ReportContent) 
     });
 }
 
-/// Pregunta sobre una magnitud, por turnos: temperatura, CO₂, oxígeno.
+/// Pregunta sobre una magnitud: la que muestre una señal lenta o, si no hay, por turnos
+/// (temperatura, CO₂, oxígeno).
 fn pregunta_de_tendencia(planet: &Planet, params: &Params) -> Option<Pregunta> {
     let p = &planet.predicciones;
     let turno = (p.total() as usize + p.pendientes.len()) % Magnitud::TODAS.len();
-    let magnitud = Magnitud::TODAS[turno];
+    // Segunda Ley: si una de las magnitudes cambia en silencio, la pregunta va sobre ella.
+    let magnitud = super::senales::buscar(planet, params)
+        .iter()
+        .find_map(|s| match s.serie {
+            super::senales::Serie::Magnitud(m) => Some(m),
+            _ => None,
+        })
+        .unwrap_or(Magnitud::TODAS[turno]);
     let puntos = tendencia::puntos(planet, params, |r| magnitud.valor(r));
     let t = Tendencia::ajustar(&puntos, magnitud.escala())?;
     Some(Pregunta::Tendencia {

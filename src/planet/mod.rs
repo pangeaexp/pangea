@@ -38,6 +38,7 @@ mod report;
 mod requirement;
 mod resources;
 pub(crate) mod riesgo_antropoceno;
+pub mod senales;
 mod serde_with_types;
 mod sim;
 mod stat;
@@ -185,6 +186,10 @@ pub struct Planet {
     /// Predicciones del guardián (ver `predicciones`). También al final.
     #[serde(default)]
     pub predicciones: predicciones::Predicciones,
+    /// Poblaciones de animales de los últimos registros de la Historia, ordenadas por id (ver
+    /// `senales`). También al final.
+    #[serde(default)]
+    pub poblaciones: std::collections::VecDeque<Vec<(AnimalId, f32)>>,
 }
 
 impl Planet {
@@ -215,6 +220,7 @@ impl Planet {
         self::edades::vigilar(self, sim, params);
         self::event::advance(self, sim, params);
         self::stat::record_stats(self, params);
+        self::senales::registrar(self, params);
         self::edades::registrar_temperatura(self);
         if !sim.preparando {
             // Primera Ley de la Futúrica: en cada capítulo nuevo se guarda lo que la tendencia

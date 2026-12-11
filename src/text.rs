@@ -403,6 +403,41 @@ pub fn pregunta_prediccion(p: &crate::planet::predicciones::Prediccion) -> Strin
     }
 }
 
+/// Frase de una señal lenta: «La temperatura media sube poco a poco: +0,4 °C en 900.000 años.»
+pub fn texto_senal(s: &crate::planet::senales::Senal) -> String {
+    use crate::planet::senales::Serie;
+    use crate::planet::tendencia::Magnitud;
+    let serie = match &s.serie {
+        Serie::Magnitud(m) => mayuscula_inicial(&t!("futurica/magnitud-articulo", m.as_ref())),
+        Serie::TemperaturaMar => t!("futurica/senales/temperatura-mar"),
+        Serie::Lluvia => t!("futurica/senales/lluvia"),
+        Serie::Biomasa => t!("futurica/senales/biomasa"),
+        Serie::CarbonoEnterrado => t!("futurica/senales/carbono-enterrado"),
+        Serie::Animal(id) => t!("futurica/senales/animal"; animal = t!("animal", id)),
+        Serie::Civilizacion(id) => t!("futurica/senales/civilizacion"; animal = t!("animal", id)),
+    };
+    let c = s.cambio();
+    let signo = if c > 0.0 { "+" } else { "−" };
+    let cambio = match &s.serie {
+        Serie::Magnitud(Magnitud::Temperatura) | Serie::TemperaturaMar => {
+            format!("{signo}{} °C", decimal_es(c.abs()))
+        }
+        _ => format!("{signo}{} %", decimal_es_corto(c.abs() * 100.0)),
+    };
+    let verbo = if c > 0.0 {
+        t!("futurica/senales/sube")
+    } else {
+        t!("futurica/senales/baja")
+    };
+    t!(
+        "futurica/senales/frase";
+        serie = serie,
+        verbo = verbo,
+        cambio = cambio,
+        tiempo = texto_tiempo(s.ma)
+    )
+}
+
 /// «Sí» o «No», para la respuesta guardada de una predicción.
 pub fn respuesta_prediccion(b: bool) -> String {
     si_no(b)
