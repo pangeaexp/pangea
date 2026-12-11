@@ -75,6 +75,16 @@ pub fn dialogs(
                         if matches!(content, crate::planet::ReportContent::EventExtincionCerca { id } if id.as_str() == "sexta") {
                             ui.label("En esta pausa, fija una población en el mapa y elige «Ensayar dos futuros».");
                         }
+                        // Segunda Ley: señales lentas, en tono tranquilo.
+                        let senales = crate::planet::senales::buscar(&planet, &params);
+                        if !senales.is_empty() {
+                            ui.separator();
+                            ui.strong(t!("futurica/senales/titulo"));
+                            ui.small(t!("futurica/senales/intro"));
+                            for s in &senales {
+                                ui.label(format!("• {}", crate::text::texto_senal(s)));
+                            }
+                        }
                         // Predicción del guardián: la pregunta de este capítulo, si sigue abierta, o la
                         // respuesta que se acaba de dar.
                         let abierta = planet.predicciones.abierta.clone();

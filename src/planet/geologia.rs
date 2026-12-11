@@ -850,9 +850,15 @@ mod tests {
         planet.hitos = Default::default();
         planet.proyecciones.clear();
         planet.predicciones = Default::default();
+        planet.poblaciones.clear();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
+        // Antes de las poblaciones había 23 campos; el último era predicciones.
+        assert_eq!(datos[..3], [0xdc, 0, 24]);
+        assert_eq!(datos.pop(), Some(0x90)); // lista vacía de poblaciones
+        datos[2] = 23;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert!(vieja.poblaciones.is_empty());
         // Antes de las predicciones había 22 campos; el último era proyecciones.
-        assert_eq!(datos[..3], [0xdc, 0, 23]);
         let cola = rmp_serde::to_vec(&predicciones::Predicciones::default()).unwrap();
         assert!(datos.ends_with(&cola));
         datos.truncate(datos.len() - cola.len());
