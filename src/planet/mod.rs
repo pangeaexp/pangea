@@ -190,6 +190,10 @@ pub struct Planet {
     /// `senales`). También al final.
     #[serde(default)]
     pub poblaciones: std::collections::VecDeque<Vec<(AnimalId, f32)>>,
+    /// Señales lentas enseñadas en los últimos capítulos, para no repetirlas (ver `senales`).
+    /// También al final.
+    #[serde(default)]
+    pub senales_vistas: Vec<senales::SenalVista>,
 }
 
 impl Planet {
@@ -228,7 +232,8 @@ impl Planet {
             if let Some(capitulo) = sim.capitulos.get(capitulos..).and_then(|c| c.last()) {
                 let capitulo = capitulo.clone();
                 self::tendencia::guardar(self, params);
-                self::predicciones::plantear(self, params, &capitulo);
+                self::predicciones::plantear(self, sim, params, &capitulo);
+                self::senales::anotar_vistas(self, params);
             }
             self::tendencia::advance(self, params);
             self::predicciones::advance(self, params);

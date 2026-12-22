@@ -144,22 +144,35 @@ impl Report {
                 };
                 let texto = match pregunta {
                     Pregunta::Tendencia {
-                        magnitud, valor, ..
-                    } => t!(
-                        "futurica/prediccion/report-tendencia";
-                        magnitud = t!("futurica/magnitud-articulo", magnitud.as_ref()),
-                        valor = valor_magnitud(*magnitud, *valor),
-                        real = valor_magnitud(*magnitud, *real as f64),
-                        respuesta = respuesta,
-                        resultado = resultado,
-                        aciertos = aciertos,
-                        total = total
-                    ),
-                    Pregunta::Extincion { id } => t!(
-                        "futurica/prediccion/report-extincion";
+                        magnitud,
+                        valor,
+                        sentido,
+                        ..
+                    } => {
+                        let clave = match sentido {
+                            None => "report-tendencia".to_string(),
+                            Some(s) => format!("report-{}", s.as_ref()),
+                        };
+                        t!(
+                            "futurica/prediccion", clave;
+                            magnitud = t!("futurica/magnitud-articulo", magnitud.as_ref()),
+                            valor = valor_magnitud(*magnitud, *valor),
+                            real = valor_magnitud(*magnitud, *real as f64),
+                            respuesta = respuesta,
+                            resultado = resultado,
+                            aciertos = aciertos,
+                            total = total
+                        )
+                    }
+                    Pregunta::Extincion { id, umbral } => t!(
+                        "futurica/prediccion", match umbral {
+                            None => "report-extincion",
+                            Some(_) => "report-perdida",
+                        };
                         extincion = t!("geologia/extincion", id),
-                        // Cerca del 50 % el redondeo escondería quién acertó
-                        real = if (49.5..50.5).contains(real) {
+                        umbral = umbral.unwrap_or(50),
+                        // Cerca del umbral el redondeo escondería quién acertó
+                        real = if (real - umbral.unwrap_or(50) as f32).abs() < 0.5 {
                             format!("{real:.1}")
                         } else {
                             format!("{real:.0}")
@@ -387,18 +400,23 @@ pub fn pregunta_prediccion(p: &crate::planet::predicciones::Prediccion) -> Strin
             magnitud,
             valor,
             ciclo_hasta,
+            sentido,
         } => {
             let ma = crate::planet::geologia::ma;
             t!(
-                "futurica/prediccion/tendencia";
+                "futurica/prediccion", sentido.as_ref().map_or("tendencia", |s| s.as_ref());
                 tiempo = texto_tiempo(ma(*ciclo_hasta) - ma(p.ciclo_desde)),
                 magnitud = t!("futurica/magnitud-articulo", magnitud.as_ref()),
                 valor = valor_magnitud(*magnitud, *valor)
             )
         }
-        Pregunta::Extincion { id } => t!(
-            "futurica/prediccion/extincion";
-            extincion = t!("geologia/extincion", id)
+        Pregunta::Extincion { id, umbral } => t!(
+            "futurica/prediccion", match umbral {
+                None => "extincion",
+                Some(_) => "perdida",
+            };
+            extincion = t!("geologia/extincion", id),
+            umbral = umbral.unwrap_or(50)
         ),
     }
 }

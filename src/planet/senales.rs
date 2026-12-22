@@ -4,13 +4,15 @@
 //! En cada capítulo de La Tierra se buscan las señales lentas: magnitudes que llevan los últimos
 //! registros de la Historia cambiando poco a poco y siempre en el mismo sentido, sin saltos que
 //! hayan llamado la atención. El diálogo del capítulo muestra las tres más claras en tono
-//! tranquilo, y la pregunta del guardián se fija en ellas (ver `predicciones`).
+//! tranquilo, y la pregunta del guardián se fija en ellas (ver `predicciones`). Una señal que se
+//! acaba de enseñar no se repite en los capítulos siguientes, salvo si la pregunta trata de ella.
 //!
 //! Las poblaciones de animales no están en la Historia (que se guarda con 101 registros), así que
 //! se apuntan aparte solo los últimos `tendencia::VENTANA` registros en `Planet.poblaciones`.
 
 use super::tendencia::{self, Magnitud};
 use super::*;
+use serde::{Deserialize, Serialize};
 
 /// Señales que se muestran en cada capítulo.
 pub const MAX_SENALES: usize = 3;
@@ -31,9 +33,11 @@ const MAX_GRADOS: f64 = 6.0;
 const MAX_FUERZA: f64 = 4.0;
 /// Animales que se muestran como mucho en un capítulo.
 const MAX_ANIMALES: usize = 2;
+/// Ciclos que tarda una señal ya enseñada en poder salir otra vez.
+const CICLOS_SIN_REPETIR: u64 = 200;
 
 /// Lo que puede cambiar en silencio.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Serie {
     Magnitud(Magnitud),
     TemperaturaMar,
@@ -45,6 +49,17 @@ pub enum Serie {
 }
 
 impl Serie {
+    /// ¿Cuentan lo mismo? La temperatura del aire y la del mar van juntas.
+    fn equivale(&self, otra: &Serie) -> bool {
+        let temperatura = |s: &Serie| {
+            matches!(
+                s,
+                Serie::Magnitud(Magnitud::Temperatura) | Serie::TemperaturaMar
+            )
+        };
+        self == otra || (temperatura(self) && temperatura(otra))
+    }
+
     /// Cambio mínimo para que cuente: absoluto en las temperaturas (°C), relativo en el resto.
     fn umbral(&self) -> (f64, bool) {
         match self {
@@ -92,6 +107,78 @@ impl Senal {
             self.hasta - self.desde
         }
     }
+}
+
+/// Una señal enseñada en un capítulo.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct SenalVista {
+    pub serie: Serie,
+    pub sube: bool,
+    pub ciclo: u64,
+}
+
+impl SenalVista {
+    fn es(&self, s: &Senal) -> bool {
+        self.serie.equivale(&s.serie) && self.sube == (s.cambio() > 0.0)
+    }
+}
+
+/// Decide qué señales enseña el capítulo que se acaba de abrir y las apunta. Va después de
+/// `predicciones::plantear`.
+pub fn anotar_vistas(planet: &mut Planet, params: &Params) {
+    let ciclo = planet.cycles;
+    // Primero se quitan las repetidas y después se eligen las más claras, para que una señal nueva
+    // ocupe el sitio de una ya enseñada.
+    let nuevas = seleccionar(sin_repetir(
+        candidatas(planet, params),
+        &planet.senales_vistas,
+        planet.predicciones.abierta.as_ref().map(|p| &p.pregunta),
+        ciclo,
+    ));
+    planet
+        .senales_vistas
+        .retain(|v| ciclo.saturating_sub(v.ciclo) < CICLOS_SIN_REPETIR);
+    planet
+        .senales_vistas
+        .extend(nuevas.into_iter().map(|s| SenalVista {
+            sube: s.cambio() > 0.0,
+            serie: s.serie,
+            ciclo,
+        }));
+}
+
+fn sin_repetir(
+    senales: Vec<Senal>,
+    vistas: &[SenalVista],
+    pregunta: Option<&predicciones::Pregunta>,
+    ciclo: u64,
+) -> Vec<Senal> {
+    senales
+        .into_iter()
+        .filter(|s| {
+            let preguntada = matches!(
+                (pregunta, &s.serie),
+                (Some(predicciones::Pregunta::Tendencia { magnitud, .. }), Serie::Magnitud(m))
+                    if magnitud == m
+            );
+            let reciente = vistas
+                .iter()
+                .any(|v| v.es(s) && ciclo.saturating_sub(v.ciclo) < CICLOS_SIN_REPETIR);
+            preguntada || !reciente
+        })
+        .collect()
+}
+
+/// Las señales que enseña el diálogo del capítulo de este ciclo.
+pub fn del_capitulo(planet: &Planet, params: &Params) -> Vec<Senal> {
+    let mut senales = candidatas(planet, params);
+    senales.retain(|s| {
+        planet
+            .senales_vistas
+            .iter()
+            .any(|v| v.ciclo == planet.cycles && v.serie == s.serie)
+    });
+    senales
 }
 
 /// Apunta las poblaciones de animales del ciclo junto a la Historia. Va después de
@@ -158,6 +245,11 @@ fn medir(serie: Serie, puntos: &[(f64, f64)]) -> Option<Senal> {
 /// Las señales lentas de ahora, de la más clara a la menos (como mucho `MAX_SENALES`). Solo en
 /// La Tierra.
 pub fn buscar(planet: &Planet, params: &Params) -> Vec<Senal> {
+    seleccionar(candidatas(planet, params))
+}
+
+/// Todas las señales lentas de ahora, de la más clara a la menos.
+fn candidatas(planet: &Planet, params: &Params) -> Vec<Senal> {
     if !guardian::activo(planet) {
         return Vec::new();
     }
@@ -205,6 +297,11 @@ pub fn buscar(planet: &Planet, params: &Params) -> Vec<Senal> {
             .partial_cmp(&(a.fuerza, a.constancia))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
+    senales
+}
+
+/// Las `MAX_SENALES` primeras, con variedad.
+fn seleccionar(mut senales: Vec<Senal>) -> Vec<Senal> {
     // Variedad: una sola temperatura (la del aire y la del mar van juntas) y pocos animales.
     let mut temperatura = false;
     let mut animales = 0;
@@ -282,6 +379,64 @@ mod tests {
         );
         // Pocos puntos
         assert!(medir(Serie::Biomasa, &serie(|i| 100.0 - i)[..4]).is_none());
+    }
+
+    #[test]
+    fn una_senal_reciente_no_se_repite() {
+        let mar = || medir(Serie::TemperaturaMar, &serie(|i| 20.0 - 0.1 * i)).unwrap();
+        let aire = |p: f64| {
+            medir(
+                Serie::Magnitud(Magnitud::Temperatura),
+                &serie(|i| 20.0 + p * i),
+            )
+            .unwrap()
+        };
+        assert_eq!(sin_repetir(vec![mar()], &[], None, 1000).len(), 1);
+        let vistas = [SenalVista {
+            serie: Serie::TemperaturaMar,
+            sube: false,
+            ciclo: 1000,
+        }];
+        // La del aire cuenta como la del mar, salvo que cambie de sentido o pase el tiempo
+        assert!(sin_repetir(vec![aire(-0.1)], &vistas, None, 1040).is_empty());
+        assert_eq!(sin_repetir(vec![aire(0.1)], &vistas, None, 1040).len(), 1);
+        assert_eq!(sin_repetir(vec![aire(-0.1)], &vistas, None, 1200).len(), 1);
+        // Ni si la pregunta del capítulo trata de ella
+        let pregunta = predicciones::Pregunta::Tendencia {
+            magnitud: Magnitud::Temperatura,
+            valor: 18.0,
+            ciclo_hasta: 2000,
+            sentido: Some(predicciones::Sentido::Baja),
+        };
+        assert_eq!(
+            sin_repetir(vec![aire(-0.1)], &vistas, Some(&pregunta), 1040).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn una_senal_nueva_ocupa_el_sitio_de_las_repetidas() {
+        let s = |serie_: Serie| medir(serie_, &serie(|i| 100.0 + 5.0 * i)).unwrap();
+        let todas = || {
+            vec![
+                s(Serie::Magnitud(Magnitud::Co2)),
+                s(Serie::Biomasa),
+                s(Serie::Lluvia),
+                s(Serie::CarbonoEnterrado),
+            ]
+        };
+        let vistas: Vec<SenalVista> = seleccionar(todas())
+            .into_iter()
+            .map(|s| SenalVista {
+                serie: s.serie,
+                sube: true,
+                ciclo: 1000,
+            })
+            .collect();
+        assert_eq!(vistas.len(), MAX_SENALES);
+        let nuevas = seleccionar(sin_repetir(todas(), &vistas, None, 1040));
+        assert_eq!(nuevas.len(), 1);
+        assert_eq!(nuevas[0].serie, Serie::CarbonoEnterrado);
     }
 
     #[test]

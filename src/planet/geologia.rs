@@ -446,10 +446,7 @@ fn extinguir(
     params: &Params,
     e: &Extincion,
 ) -> Option<Perdida> {
-    let perdida_base = match e.causa {
-        Causa::Humana => perdida_humana(planet, sim),
-        _ => e.perdida,
-    };
+    let perdida_base = perdida_esperada(planet, sim, e);
     // Los linajes que siguen sin especie visible también sufren el golpe.
     super::especies::golpe_a_linajes_ocultos(planet, sim, perdida_base);
     let con_descendencia = super::especies::en_el_mapa_con_descendencia(planet);
@@ -528,6 +525,15 @@ fn extinguir(
     }
 
     (antes > 0).then_some(Perdida { perdidos, antes })
+}
+
+/// Fracción de las poblaciones de animales que se espera perder en una extinción, sin contar los
+/// refugios del guardián.
+pub(super) fn perdida_esperada(planet: &Planet, sim: &Sim, e: &Extincion) -> f32 {
+    match e.causa {
+        Causa::Humana => perdida_humana(planet, sim),
+        _ => e.perdida,
+    }
 }
 
 /// Pérdida de la sexta extinción: un 35 % más la mitad de la fracción de tierra firme que ocupa
@@ -851,9 +857,15 @@ mod tests {
         planet.proyecciones.clear();
         planet.predicciones = Default::default();
         planet.poblaciones.clear();
+        planet.senales_vistas.clear();
         let mut datos = rmp_serde::to_vec(&planet).unwrap();
+        // Antes de las señales vistas había 24 campos; el último era poblaciones.
+        assert_eq!(datos[..3], [0xdc, 0, 25]);
+        assert_eq!(datos.pop(), Some(0x90)); // lista vacía de señales vistas
+        datos[2] = 24;
+        let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
+        assert!(vieja.senales_vistas.is_empty());
         // Antes de las poblaciones había 23 campos; el último era predicciones.
-        assert_eq!(datos[..3], [0xdc, 0, 24]);
         assert_eq!(datos.pop(), Some(0x90)); // lista vacía de poblaciones
         datos[2] = 23;
         let vieja: Planet = rmp_serde::from_slice(&datos).unwrap();
