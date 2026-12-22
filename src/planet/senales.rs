@@ -127,16 +127,24 @@ impl SenalVista {
 /// `predicciones::plantear`.
 pub fn anotar_vistas(planet: &mut Planet, params: &Params) {
     let ciclo = planet.cycles;
-    let nuevas = sin_repetir(
-        buscar(planet, params),
+    // Primero se quitan las repetidas y después se eligen las más claras, para que una señal nueva
+    // ocupe el sitio de una ya enseñada.
+    let nuevas = seleccionar(sin_repetir(
+        candidatas(planet, params),
         &planet.senales_vistas,
         planet.predicciones.abierta.as_ref().map(|p| &p.pregunta),
         ciclo,
-    );
+    ));
     planet
         .senales_vistas
         .retain(|v| ciclo.saturating_sub(v.ciclo) < CICLOS_SIN_REPETIR);
-    planet.senales_vistas.extend(nuevas);
+    planet
+        .senales_vistas
+        .extend(nuevas.into_iter().map(|s| SenalVista {
+            sube: s.cambio() > 0.0,
+            serie: s.serie,
+            ciclo,
+        }));
 }
 
 fn sin_repetir(
@@ -144,7 +152,7 @@ fn sin_repetir(
     vistas: &[SenalVista],
     pregunta: Option<&predicciones::Pregunta>,
     ciclo: u64,
-) -> Vec<SenalVista> {
+) -> Vec<Senal> {
     senales
         .into_iter()
         .filter(|s| {
@@ -158,22 +166,17 @@ fn sin_repetir(
                 .any(|v| v.es(s) && ciclo.saturating_sub(v.ciclo) < CICLOS_SIN_REPETIR);
             preguntada || !reciente
         })
-        .map(|s| SenalVista {
-            sube: s.cambio() > 0.0,
-            serie: s.serie,
-            ciclo,
-        })
         .collect()
 }
 
 /// Las señales que enseña el diálogo del capítulo de este ciclo.
 pub fn del_capitulo(planet: &Planet, params: &Params) -> Vec<Senal> {
-    let mut senales = buscar(planet, params);
+    let mut senales = candidatas(planet, params);
     senales.retain(|s| {
         planet
             .senales_vistas
             .iter()
-            .any(|v| v.ciclo == planet.cycles && v.es(s))
+            .any(|v| v.ciclo == planet.cycles && v.serie == s.serie)
     });
     senales
 }
@@ -242,6 +245,11 @@ fn medir(serie: Serie, puntos: &[(f64, f64)]) -> Option<Senal> {
 /// Las señales lentas de ahora, de la más clara a la menos (como mucho `MAX_SENALES`). Solo en
 /// La Tierra.
 pub fn buscar(planet: &Planet, params: &Params) -> Vec<Senal> {
+    seleccionar(candidatas(planet, params))
+}
+
+/// Todas las señales lentas de ahora, de la más clara a la menos.
+fn candidatas(planet: &Planet, params: &Params) -> Vec<Senal> {
     if !guardian::activo(planet) {
         return Vec::new();
     }
@@ -289,6 +297,11 @@ pub fn buscar(planet: &Planet, params: &Params) -> Vec<Senal> {
             .partial_cmp(&(a.fuerza, a.constancia))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
+    senales
+}
+
+/// Las `MAX_SENALES` primeras, con variedad.
+fn seleccionar(mut senales: Vec<Senal>) -> Vec<Senal> {
     // Variedad: una sola temperatura (la del aire y la del mar van juntas) y pocos animales.
     let mut temperatura = false;
     let mut animales = 0;
@@ -378,8 +391,12 @@ mod tests {
             )
             .unwrap()
         };
-        let vistas = sin_repetir(vec![mar()], &[], None, 1000);
-        assert_eq!(vistas.len(), 1);
+        assert_eq!(sin_repetir(vec![mar()], &[], None, 1000).len(), 1);
+        let vistas = [SenalVista {
+            serie: Serie::TemperaturaMar,
+            sube: false,
+            ciclo: 1000,
+        }];
         // La del aire cuenta como la del mar, salvo que cambie de sentido o pase el tiempo
         assert!(sin_repetir(vec![aire(-0.1)], &vistas, None, 1040).is_empty());
         assert_eq!(sin_repetir(vec![aire(0.1)], &vistas, None, 1040).len(), 1);
@@ -395,6 +412,31 @@ mod tests {
             sin_repetir(vec![aire(-0.1)], &vistas, Some(&pregunta), 1040).len(),
             1
         );
+    }
+
+    #[test]
+    fn una_senal_nueva_ocupa_el_sitio_de_las_repetidas() {
+        let s = |serie_: Serie| medir(serie_, &serie(|i| 100.0 + 5.0 * i)).unwrap();
+        let todas = || {
+            vec![
+                s(Serie::Magnitud(Magnitud::Co2)),
+                s(Serie::Biomasa),
+                s(Serie::Lluvia),
+                s(Serie::CarbonoEnterrado),
+            ]
+        };
+        let vistas: Vec<SenalVista> = seleccionar(todas())
+            .into_iter()
+            .map(|s| SenalVista {
+                serie: s.serie,
+                sube: true,
+                ciclo: 1000,
+            })
+            .collect();
+        assert_eq!(vistas.len(), MAX_SENALES);
+        let nuevas = seleccionar(sin_repetir(todas(), &vistas, None, 1040));
+        assert_eq!(nuevas.len(), 1);
+        assert_eq!(nuevas[0].serie, Serie::CarbonoEnterrado);
     }
 
     #[test]
