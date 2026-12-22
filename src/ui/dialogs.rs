@@ -76,7 +76,7 @@ pub fn dialogs(
                             ui.label("En esta pausa, fija una población en el mapa y elige «Ensayar dos futuros».");
                         }
                         // Segunda Ley: señales lentas, en tono tranquilo.
-                        let senales = crate::planet::senales::buscar(&planet, &params);
+                        let senales = crate::planet::senales::del_capitulo(&planet, &params);
                         if !senales.is_empty() {
                             ui.separator();
                             ui.strong(t!("futurica/senales/titulo"));

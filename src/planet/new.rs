@@ -45,6 +45,7 @@ impl Planet {
             proyecciones: Vec::new(),
             predicciones: Default::default(),
             poblaciones: Default::default(),
+            senales_vistas: Vec::new(),
         };
 
         for (&kind, &n) in &start_params.space_buildings {
